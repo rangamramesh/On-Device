@@ -1,0 +1,253 @@
+package com.ramesh.ondeviceai.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ramesh.ondeviceai.data.*
+import com.ramesh.ondeviceai.engine.*
+import com.ramesh.ondeviceai.engine.AiTokenizer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.io.File
+import kotlinx.coroutines.Job
+import java.util.UUID
+
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.content.Intent
+import android.os.Bundle
+import android.speech.tts.Voice
+
+data class UiState(
+    val messages: List<ChatMessage> = emptyList(),
+    val engineState: EngineState = EngineState.Idle,
+    val isGenerating: Boolean = false,
+    val selectedImage: Bitmap? = null,
+    val inputText: String = "",
+    val showImageOptions: Boolean = false,
+    val isVoiceEnabled: Boolean = false,
+    val isListening: Boolean = false,
+    val rmsLevel: Float = 0f,
+    val isAiSpeaking: Boolean = false,
+    val contextPressure: Float = 0f,
+)
+
+class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
+
+    private val repository = AiRepository()
+    private var tts: TextToSpeech? = null
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var generationJob: Job? = null
+
+    private val _uiState = MutableStateFlow(UiState())
+    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    fun initTts(context: Context) {
+        val params = Bundle()
+        params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "")
+        
+        tts = TextToSpeech(context, this)
+        tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                _uiState.update { it.copy(isAiSpeaking = true) }
+            }
+            override fun onDone(utteranceId: String?) {
+                _uiState.update { it.copy(isAiSpeaking = false) }
+            }
+            override fun onError(utteranceId: String?) {
+                _uiState.update { it.copy(isAiSpeaking = false) }
+            }
+        })
+    }
+
+    fun stopSpeaking() {
+        tts?.stop()
+        _uiState.update { it.copy(isAiSpeaking = false) }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            // Humanize voice: Try to find a high-quality natural voice
+            val availableVoices = tts?.voices ?: emptySet()
+            val bestVoice = availableVoices.find { 
+                it.name.contains("en-us-x-sfg-network", ignoreCase = true) || 
+                it.name.contains("natural", ignoreCase = true) 
+            } ?: tts?.defaultVoice
+            
+            bestVoice?.let { tts?.voice = it }
+            tts?.setPitch(1.0f)
+            tts?.setSpeechRate(0.9f) // Slightly slower is often perceived as more human
+        }
+    }
+
+    fun startListening(context: Context) {
+        if (speechRecognizer == null) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
+            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { _uiState.update { it.copy(isListening = true) } }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    _uiState.update { it.copy(rmsLevel = rmsdB) }
+                }
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { _uiState.update { it.copy(isListening = false, rmsLevel = 0f) } }
+                override fun onError(error: Int) { _uiState.update { it.copy(isListening = false, rmsLevel = 0f) } }
+                override fun onResults(results: Bundle?) {
+                    _uiState.update { it.copy(rmsLevel = 0f) }
+                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    if (!matches.isNullOrEmpty()) {
+                        setInputText(matches[0])
+                    }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+        }
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+        }
+        speechRecognizer?.startListening(intent)
+    }
+
+    fun stopListening() {
+        speechRecognizer?.stopListening()
+        _uiState.update { it.copy(isListening = false) }
+    }
+
+    fun toggleVoice() {
+        _uiState.update { 
+            val newState = !it.isVoiceEnabled
+            if (!newState) {
+                stopSpeaking()
+            }
+            it.copy(isVoiceEnabled = newState)
+        }
+    }
+
+    fun initEngine(context: Context) {
+        if (_uiState.value.engineState is EngineState.Ready) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val modelPath = "${context.filesDir.absolutePath}/llm/model.litertlm"
+            
+            // Load persistent history
+            val history = ChatHistoryManager.loadMessages(context)
+            _uiState.update { it.copy(messages = history, contextPressure = AiTokenizer.getContextPressure(history)) }
+
+            GemmaEngine.initialize(context, modelPath) { state ->
+                _uiState.update { it.copy(engineState = state) }
+            }
+        }
+    }
+
+    fun setInputText(text: String) =
+        _uiState.update { it.copy(inputText = text) }
+
+    fun setSelectedImage(bitmap: Bitmap?) =
+        _uiState.update { it.copy(selectedImage = bitmap, showImageOptions = false) }
+
+    fun toggleImageOptions() =
+        _uiState.update { it.copy(showImageOptions = !it.showImageOptions) }
+
+    fun clearImage() =
+        _uiState.update { it.copy(selectedImage = null) }
+
+    fun stopGeneration() {
+        generationJob?.cancel()
+        _uiState.update { it.copy(isGenerating = false) }
+    }
+
+    fun sendMessage(context: Context, overrideText: String? = null) {
+        val state = _uiState.value
+        val text  = (overrideText ?: state.inputText).trim()
+        if (text.isBlank() && state.selectedImage == null || state.isGenerating) return
+
+        val userMessage = ChatMessage(
+            role  = Role.USER,
+            text  = text,
+            image = if (overrideText != null) null else state.selectedImage,
+        )
+
+        val placeholderId = UUID.randomUUID().toString()
+        val placeholder = ChatMessage(
+            id          = placeholderId,
+            role        = Role.MODEL,
+            text        = "",
+            isStreaming = true,
+        )
+
+        _uiState.update {
+            it.copy(
+                messages      = it.messages + userMessage + placeholder,
+                inputText     = if (overrideText != null) it.inputText else "",
+                selectedImage = if (overrideText != null) it.selectedImage else null,
+                isGenerating  = true,
+                contextPressure = AiTokenizer.getContextPressure(it.messages + userMessage)
+            )
+        }
+
+        generationJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                repository.sendMessage(text, userMessage.image)
+                    .collect { response ->
+                        val updatedMessages = _uiState.value.messages.map { msg ->
+                            if (msg.id == placeholderId)
+                                msg.copy(text = response, isStreaming = false)
+                            else msg
+                        }
+                        
+                        _uiState.update { s -> s.copy(messages = updatedMessages) }
+                        
+                        // Save history on completion
+                        ChatHistoryManager.saveMessages(context, updatedMessages.filter { !it.isStreaming })
+                        
+                        // Handle Voice Response
+                        if (_uiState.value.isVoiceEnabled) {
+                            val voiceText = response.replace(Regex("\\[(.*?)\\]"), "").trim()
+                            val params = Bundle()
+                            params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "ai_msg")
+                            tts?.speak(voiceText, TextToSpeech.QUEUE_FLUSH, params, "ai_msg")
+                        }
+                    }
+                _uiState.update { it.copy(isGenerating = false) }
+            } catch (e: Exception) {
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    _uiState.update { s ->
+                        s.copy(
+                            messages = s.messages.map { msg ->
+                                if (msg.id == placeholderId)
+                                    msg.copy(text = "⚠ ${e.localizedMessage}", isStreaming = false)
+                                else msg
+                            },
+                            isGenerating = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearConversation(context: Context) {
+        stopSpeaking()
+        stopGeneration()
+        repository.resetPersona()
+        ChatHistoryManager.clearHistory(context)
+        _uiState.update { it.copy(messages = emptyList(), contextPressure = 0f) }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        tts?.stop()
+        tts?.shutdown()
+        speechRecognizer?.destroy()
+        GemmaEngine.close()
+    }
+}
