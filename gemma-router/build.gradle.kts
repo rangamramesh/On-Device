@@ -12,6 +12,11 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    testOptions {
+        // android.util.Log returns defaults in JVM unit tests instead of throwing
+        unitTests.isReturnDefaultValues = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -19,9 +24,10 @@ android {
 }
 
 dependencies {
-    // Exposed as `api` because apps call LiteRT-LM types (Conversation, Contents) directly for now.
-    api(libs.litertlm.android)
-    implementation(libs.kotlinx.coroutines.android)
+    // LiteRT-LM stays internal: apps only see the InferenceEngine API.
+    implementation(libs.litertlm.android)
+    api(libs.kotlinx.coroutines.android) // Flow and StateFlow are part of the public API
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -5,8 +5,11 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ramesh.ondeviceai.data.*
+import com.ramesh.gemmarouter.ComputeBackend
 import com.ramesh.gemmarouter.EngineState
-import com.ramesh.gemmarouter.GemmaEngine
+import com.ramesh.gemmarouter.InferenceConfig
+import com.ramesh.gemmarouter.InferenceEngine
+import com.ramesh.gemmarouter.LiteRtEngine
 import com.ramesh.ondeviceai.engine.AiTokenizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -41,13 +44,21 @@ data class UiState(
 
 class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
 
-    private val repository = AiRepository()
+    private val engine: InferenceEngine = LiteRtEngine()
+    private val repository = AiRepository(engine)
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var generationJob: Job? = null
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    init {
+        // Mirror the engine's lifecycle into the UI state
+        viewModelScope.launch {
+            engine.state.collect { state -> _uiState.update { it.copy(engineState = state) } }
+        }
+    }
 
     fun initTts(context: Context) {
         val params = Bundle()
@@ -143,9 +154,15 @@ class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
             val history = ChatHistoryManager.loadMessages(context)
             _uiState.update { it.copy(messages = history, contextPressure = AiTokenizer.getContextPressure(history)) }
 
-            GemmaEngine.initialize(context, modelPath) { state ->
-                _uiState.update { it.copy(engineState = state) }
-            }
+            engine.load(
+                InferenceConfig(
+                    modelPath = modelPath,
+                    backend = ComputeBackend.GPU,
+                    visionBackend = ComputeBackend.GPU, // the app accepts photos
+                    maxTokens = 2048,
+                    cacheDir = context.cacheDir.path,
+                )
+            )
         }
     }
 
@@ -239,7 +256,7 @@ class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
     fun clearConversation(context: Context) {
         stopSpeaking()
         stopGeneration()
-        repository.resetPersona()
+        repository.resetConversation()
         ChatHistoryManager.clearHistory(context)
         _uiState.update { it.copy(messages = emptyList(), contextPressure = 0f) }
     }
@@ -249,6 +266,6 @@ class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
         tts?.stop()
         tts?.shutdown()
         speechRecognizer?.destroy()
-        GemmaEngine.close()
+        engine.close()
     }
 }
