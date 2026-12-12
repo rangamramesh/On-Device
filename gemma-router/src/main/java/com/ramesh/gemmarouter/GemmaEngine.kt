@@ -1,4 +1,4 @@
-package com.ramesh.ondeviceai.engine
+package com.ramesh.gemmarouter
 
 import android.content.Context
 import android.util.Log
@@ -33,7 +33,7 @@ object GemmaEngine {
 
     /**
      * Initializes the Engine. 
-     * Using CPU backend by default for stability.
+     * Uses the GPU backend for both text and vision.
      */
     suspend fun initialize(
         context: Context,

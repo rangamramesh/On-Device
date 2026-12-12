@@ -1,7 +1,7 @@
 package com.ramesh.ondeviceai.data
 
 import android.graphics.Bitmap
-import com.ramesh.ondeviceai.engine.GemmaEngine
+import com.ramesh.gemmarouter.GemmaEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import com.google.ai.edge.litertlm.Contents

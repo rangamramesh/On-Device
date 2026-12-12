@@ -5,7 +5,8 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ramesh.ondeviceai.data.*
-import com.ramesh.ondeviceai.engine.*
+import com.ramesh.gemmarouter.EngineState
+import com.ramesh.gemmarouter.GemmaEngine
 import com.ramesh.ondeviceai.engine.AiTokenizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
