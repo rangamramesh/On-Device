@@ -8,16 +8,12 @@ espressoCore = "3.5.1"
 kotlinxCoroutinesAndroid = "1.7.3"
 lifecycleRuntimeKtx = "2.8.7"
 activityCompose = "1.9.3"
-kotlin = "2.1.0"
+kotlin = "2.4.21"
 composeBom = "2024.11.00"
 composeGoogleFonts = "1.7.5"
-litertlmAndroid = "0.10.0"
-litertlmAndroidGpu = "0.10.0"
-litertlmJvm = "0.10.0"
+litertlmAndroid = "0.20.1"
 lottieCompose = "6.7.1"
 materialIconsExtended = "1.7.0"
-tasksGenai = "0.10.33"
-tasksVision = "0.20230731"
 material3 = "1.4.0"
 
 [libraries]
@@ -44,11 +40,7 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 androidx-compose-fonts = { group = "androidx.compose.ui", name = "ui-text-google-fonts", version.ref = "composeGoogleFonts" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinxCoroutinesAndroid" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlmAndroid" }
-litertlm-android-gpu = { module = "com.google.ai.edge.litertlm:litertlm-android-gpu", version.ref = "litertlmAndroidGpu" }
-litertlm-jvm = { module = "com.google.ai.edge.litertlm:litertlm-jvm", version.ref = "litertlmJvm" }
 lottie-compose = { module = "com.airbnb.android:lottie-compose", version.ref = "lottieCompose" }
-tasks-genai = { group = "com.google.mediapipe", name = "tasks-genai", version.ref = "tasksGenai" }
-tasks-vision = { group = "com.google.mediapipe", name = "tasks-vision", version.ref = "tasksVision" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
