@@ -10,3 +10,8 @@
 local.properties
 *.hprof
 /app/build
+
+# Model files (large, downloaded separately)
+*.litertlm
+*.task
+*.tflite
