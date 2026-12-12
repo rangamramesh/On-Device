@@ -1,86 +1,73 @@
 # Gemma On-Device AI Assistant
 
-A premium, private, and fully offline AI assistant for Android. Built using **LiteRT-LM** (Gemma), this application performs Large Language Model (LLM) inference entirely on-device, ensuring data privacy and zero latency from network calls.
+A private, fully offline AI assistant for Android. It runs Gemma models on the phone with
+[LiteRT-LM](https://ai.google.dev/edge/litert-lm/overview), so prompts and answers never leave the device
+and there is no network round trip.
 
----
+## Features
 
-## 🚀 Key Features
+- **Offline inference:** all processing happens on the device.
+- **Text and image input:** ask about a photo from the camera or the gallery.
+- **Chat history:** conversations are saved locally as JSON, with context-aware memory.
+- **Voice:** speech-to-text input and text-to-speech output, with a level visualizer.
+- **Compose UI:** dark theme with Markdown rendering.
+- **GPU acceleration:** the engine runs on the GPU through LiteRT.
 
-*   **100% Offline Inference:** No data ever leaves your device.
-*   **Multimodal Capabilities:** Supports text and image-based queries.
-*   **Persistent Chat History:** Locally stored JSON history with context-aware memory.
-*   **Voice Integration:** Real-time STT (Speech-to-Text) and TTS (Text-to-Speech) with visualizers.
-*   **Gemma UI:** Gemini-inspired dark mode theme ("Arcane") with Markdown support.
-*   **Hardware Accelerated:** Optimized for mobile GPUs using LiteRT.
+## Requirements
 
----
+- **Android Studio:** Ladybug or newer.
+- **Device:** a physical phone with Android 7.0 (API 24) or higher, as set by `minSdk` in
+  `app/build.gradle.kts`. A recent phone with 8 GB+ RAM and a capable GPU is recommended for smooth inference.
+- **Model:** a Gemma model in LiteRT-LM format (`.litertlm`), for example from the
+  [LiteRT Community on Hugging Face](https://huggingface.co/litert-community).
 
-## 🛠️ Prerequisites
+## Setup
 
-*   **Android Studio:** Ladybug or newer.
-*   **Physical Device:** Android 9.0 (API 28) or higher.
-    *   *Note: High-end devices with 8GB+ RAM and strong GPU support are recommended for smooth inference.*
-*   **LiteRT-LM Model:** You need a compatible `.litertlm` model file (e.g., Gemma 2b or Gemma 3n).
+The app loads the model from its private storage at:
 
----
-
-## 📦 Setup & Model Deployment
-
-The app looks for the model file in the application's internal storage. Follow these steps to deploy the model:
-
-### 1. Obtain the Model
-Download a compatible Gemma model converted for LiteRT-LM. You will typically have a file named something like `gemma-2b-it-gpu-int4.bin`.
-
-### 2. Prepare the Device
-Connect your Android device via USB and ensure ADB is enabled.
-
-### 3. Push the Model to the Device
-Run the following commands in your terminal to create the directory and push the model file. 
-
-> **Note:** Rename your model file to `model.litertlm` or update the path in `GemmaEngine.kt`.
-
-```bash
-# Create the directory in the app's internal files
-adb shell "mkdir -p /data/local/tmp/llm"
-
-# Push the model to a temporary location
-adb push your_model_file.bin /data/local/tmp/llm/model.litertlm
-
-# Move to the app's private internal storage (Requires app to be installed first)
-# replace 'com.ramesh.ondeviceai' if you changed the package name
-adb shell "run-as com.ramesh.ondeviceai mkdir -p files/llm"
-adb shell "cp /data/local/tmp/llm/model.litertlm /data/data/com.ramesh.ondeviceai/files/llm/"
+```
+/data/data/com.ramesh.ondeviceai/files/llm/model.litertlm
 ```
 
-*Alternatively*, you can use the **Device Explorer** in Android Studio to manually create the `llm` folder under `/data/data/com.ramesh.ondeviceai/files/` and upload the file there.
+1. **Get a model.** Download a Gemma model converted for LiteRT-LM.
+2. **Install the app** once from Android Studio, so its private storage exists.
+3. **Copy the model to the phone** over USB, with USB debugging turned on:
 
----
+   ```bash
+   # Copy the model to a temporary folder on the phone
+   adb shell "mkdir -p /data/local/tmp/llm"
+   adb push your_model.litertlm /data/local/tmp/llm/model.litertlm
 
-## 🏗️ Project Architecture
+   # Move it into the app's private storage
+   adb shell "run-as com.ramesh.ondeviceai mkdir -p files/llm"
+   adb shell "run-as com.ramesh.ondeviceai cp /data/local/tmp/llm/model.litertlm files/llm/"
+   ```
 
-*   **`ui/`**: Contains Jetpack Compose screens and components.
-    *   `HomeScreen.kt`: The main chat interface.
-    *   `AiViewModel.kt`: Manages UI state, TTS/STT lifecycle, and persistence.
-*   **`engine/`**:
-    *   `GemmaEngine.kt`: Singleton wrapper for the LiteRT-LM native engine. Handles GPU initialization.
-    *   `AiTokenizer.kt`: (Optional) Logic for calculating context window pressure.
-*   **`data/`**:
-    *   `AiRepository.kt`: Bridges the UI and the Engine; handles system persona injection and multimodal prompt formatting.
-    *   `ChatHistoryManager.kt`: Manages local JSON persistence for conversations.
+   You can also use **Device Explorer** in Android Studio: create the `llm` folder under
+   `/data/data/com.ramesh.ondeviceai/files/` and upload the file there.
 
----
+To use another file name or location, change `modelPath` in `ui/AiViewModel.kt`.
 
-## 🔧 Troubleshooting
+## Project structure
 
-1.  **Engine Init Failed:** 
-    *   Ensure the model file is exactly at `/data/data/com.ramesh.ondeviceai/files/llm/model.litertlm`.
-    *   Check if your device supports OpenCL/GPU acceleration.
-2.  **Out of Memory (OOM):**
-    *   Large models (e.g., 7B) may crash on devices with less than 12GB RAM. Use 2B quantized models for broader compatibility.
-3.  **Permissions:**
-    *   The app requires `CAMERA` and `RECORD_AUDIO` permissions for multimodal and voice features.
+| Path | What it does |
+| --- | --- |
+| `ui/HomeScreen.kt` | Main chat screen (Jetpack Compose) |
+| `ui/AiViewModel.kt` | UI state, speech-to-text and text-to-speech, chat persistence, model path |
+| `engine/GemmaEngine.kt` | Wrapper around the LiteRT-LM engine; sets up the GPU backend and the conversation |
+| `engine/AiTokenizer.kt` | Estimates token use to show how full the context window is |
+| `data/AiRepository.kt` | Connects the UI to the engine; adds the system persona and formats text and image prompts |
+| `data/ChatHistoryManager.kt` | Saves and loads conversations as local JSON |
 
----
+## Troubleshooting
 
-## 📜 License
-This project is for educational purposes. Use of Gemma models is subject to the [Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+- **"Engine Init Failed":** check that the model is at the path above and that your phone supports GPU
+  acceleration (OpenCL or OpenGL).
+- **Out of memory:** large models can crash phones with little RAM. Use a smaller quantized Gemma model.
+- **Permissions:** the app needs `CAMERA` and `RECORD_AUDIO` for image and voice input.
+
+## License
+
+The code in this repository is licensed under the [Apache License 2.0](LICENSE).
+Gemma models are not covered by this licence: their use is subject to the
+[Gemma Terms of Use](https://ai.google.dev/gemma/terms).
