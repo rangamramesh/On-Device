@@ -52,12 +52,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-    // MediaPipe GenAI (Alternative to LiteRT-LM)
-    implementation(libs.tasks.genai)
-    implementation(libs.tasks.vision)
-
-    // LiteRT-LM (Used in GemmaEngine.kt)
-    // Removed litertlm.jvm and litertlm.android.gpu to fix resolution and duplicate class errors
+    // LiteRT-LM: on-device LLM runtime (used in GemmaEngine.kt)
     implementation(libs.litertlm.android)
 
     // CameraX
