@@ -32,7 +32,7 @@ import android.content.Context
 import android.content.ClipData
 import android.widget.Toast
 import com.ramesh.ondeviceai.data.*
-import com.ramesh.ondeviceai.engine.EngineState
+import com.ramesh.gemmarouter.EngineState
 import com.ramesh.ondeviceai.ui.AiViewModel
 import com.ramesh.ondeviceai.ui.components.*
 import com.ramesh.ondeviceai.ui.theme.*

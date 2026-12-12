@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "OnDeviceAI"
 include(":app")
+include(":gemma-router")

@@ -52,8 +52,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-    // LiteRT-LM: on-device LLM runtime (used in GemmaEngine.kt)
-    implementation(libs.litertlm.android)
+    // On-device inference library (wraps LiteRT-LM)
+    implementation(project(":gemma-router"))
 
     // CameraX
     implementation(libs.androidx.camera.camera2)
