@@ -57,6 +57,11 @@ fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewMode
             Text("Benchmark", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
         }
 
+        if (state.deviceSummary.isNotEmpty()) {
+            Text("This phone", color = TextPrimary, style = MaterialTheme.typography.titleSmall)
+            Text(state.deviceSummary, color = TextMuted, style = MaterialTheme.typography.bodySmall)
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ComputeBackend.entries.forEach { backend ->
                 FilterChip(
