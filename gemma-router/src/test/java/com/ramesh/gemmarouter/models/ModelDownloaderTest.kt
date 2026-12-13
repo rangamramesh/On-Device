@@ -154,5 +154,9 @@ class ModelDownloaderTest {
         assertEquals(DownloadState.Done(File("/m")), ModelDownloads.toDownloadState("SUCCEEDED", 100, 100, "/m", null))
         assertEquals(DownloadState.Failed("nope"), ModelDownloads.toDownloadState("FAILED", 0, 100, null, "nope"))
         assertEquals(DownloadState.NotStarted, ModelDownloads.toDownloadState("CANCELLED", 0, 100, null, null))
+        assertEquals(
+            DownloadState.NotStarted, // file deleted after a finished download
+            ModelDownloads.toDownloadState("SUCCEEDED", 100, 100, "/m", null, fileExists = false),
+        )
     }
 }
