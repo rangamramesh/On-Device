@@ -24,7 +24,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Where an answer came from. */
 enum class AnswerSource { ON_DEVICE, CLOUD }
 
-/** Why the router didn't (or couldn't) answer on-device. */
+/** Which side the router tries first, and whether the cloud may be used at all (T20). */
+enum class RoutingPolicy {
+    /** On-device; the cloud only when on-device can't answer. The default. */
+    PREFER_ON_DEVICE,
+    /** Never the cloud, e.g. for private data. Fails with [NoRouteException] when on-device can't answer. */
+    ON_DEVICE_ONLY,
+    /** The cloud; on-device when the cloud isn't set up or fails before answering. */
+    PREFER_CLOUD,
+}
+
+/** Why the router didn't (or couldn't) answer from its first choice. */
 enum class FallbackReason {
     /** No model file on the phone. */
     MODEL_NOT_DOWNLOADED,
@@ -38,14 +48,25 @@ enum class FallbackReason {
     TIMEOUT,
     /** The engine failed to load or failed while answering. */
     ENGINE_ERROR,
+    /** [RoutingPolicy.PREFER_CLOUD] but no cloud model is set up. */
+    CLOUD_UNAVAILABLE,
+    /** [RoutingPolicy.PREFER_CLOUD] but the cloud call failed before answering. */
+    CLOUD_ERROR,
 }
 
 /** One step of a routed answer: [text] is the whole answer so far. */
 data class RoutedChunk(val text: String, val source: AnswerSource, val fallbackReason: FallbackReason? = null)
 
 /** Neither on-device nor cloud can answer. [reason] says why on-device was skipped. */
-class NoRouteException(val reason: FallbackReason, cause: Throwable? = null) :
-    Exception("Can't answer on-device ($reason) and no cloud model is set up", cause)
+class NoRouteException(
+    val reason: FallbackReason,
+    cause: Throwable? = null,
+    val policy: RoutingPolicy = RoutingPolicy.PREFER_ON_DEVICE,
+) : Exception(
+    if (policy == RoutingPolicy.ON_DEVICE_ONLY) "Can't answer on-device ($reason), and the cloud is off (on-device only)"
+    else "Can't answer on-device ($reason) and no cloud model is available",
+    cause,
+)
 
 /** Free memory on the phone in MB, or null when unknown (the check is then skipped). */
 fun interface AvailableMemory {
@@ -87,6 +108,8 @@ class GemmaRouter(
     private val thermal: ThermalReader = ThermalReader { ThermalLevel.NONE },
     private val config: RouterConfig = RouterConfig(),
     private val isModelDownloaded: () -> Boolean = { true },
+    /** Can be changed at any time; applies from the next answer. */
+    @Volatile var policy: RoutingPolicy = RoutingPolicy.PREFER_ON_DEVICE,
 ) {
     /** Null = answer on-device; otherwise the reason to skip it. */
     fun preCheck(): FallbackReason? {
@@ -103,18 +126,61 @@ class GemmaRouter(
     }
 
     /** True when the next answer may come from the cloud (for the UI badge and input state). */
-    fun canAnswer(): Boolean = preCheck() == null || cloud?.isAvailable() == true
+    fun canAnswer(): Boolean =
+        preCheck() == null || (policy != RoutingPolicy.ON_DEVICE_ONLY && cloudReady())
+
+    private fun cloudReady() = cloud?.isAvailable() == true
 
     fun generate(prompt: Prompt): Flow<RoutedChunk> = flow {
-        val skip = preCheck()
-        if (skip != null) {
-            Log.i(TAG, "Routing to cloud: $skip")
-            emitCloud(prompt, skip, null)
-            return@flow
+        when (val policy = policy) {
+            RoutingPolicy.PREFER_ON_DEVICE -> {
+                val skip = preCheck()
+                if (skip != null) {
+                    Log.i(TAG, "Routing to cloud: $skip")
+                    emitCloud(prompt, skip, null)
+                    return@flow
+                }
+                val failure = emitOnDevice(prompt, null) ?: return@flow
+                Log.w(TAG, "On-device failed before answering (${failure.first}); falling back", failure.second)
+                emitCloud(prompt, failure.first, failure.second)
+            }
+            RoutingPolicy.ON_DEVICE_ONLY -> {
+                preCheck()?.let { throw NoRouteException(it, policy = policy) }
+                val failure = emitOnDevice(prompt, null) ?: return@flow
+                throw NoRouteException(failure.first, failure.second, policy)
+            }
+            RoutingPolicy.PREFER_CLOUD -> {
+                var tag = FallbackReason.CLOUD_UNAVAILABLE
+                var cloudFailure: Throwable? = null
+                if (cloudReady()) {
+                    cloudFailure = emitCloudUntilFailure(prompt) ?: return@flow
+                    tag = FallbackReason.CLOUD_ERROR
+                    Log.w(TAG, "Cloud failed before answering; trying on-device", cloudFailure)
+                }
+                preCheck()?.let { throw NoRouteException(it, cloudFailure, policy) }
+                val failure = emitOnDevice(prompt, tag) ?: return@flow
+                throw NoRouteException(failure.first, failure.second, policy)
+            }
         }
-        val failure = emitOnDevice(prompt) ?: return@flow
-        Log.w(TAG, "On-device failed before answering (${failure.first}); falling back", failure.second)
-        emitCloud(prompt, failure.first, failure.second)
+    }
+
+    /** Streams the cloud answer; returns the error if it failed before any text, throws if after. */
+    private suspend fun FlowCollector<RoutedChunk>.emitCloudUntilFailure(prompt: Prompt): Throwable? {
+        val answer = StringBuilder()
+        try {
+            cloud!!.generate(prompt).collect { chunk ->
+                if (chunk.isNotEmpty()) {
+                    answer.append(chunk)
+                    emit(RoutedChunk(answer.toString(), AnswerSource.CLOUD))
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (answer.isNotEmpty()) throw e
+            return e
+        }
+        return null
     }
 
     /** Clears the on-device conversation. */
@@ -124,7 +190,10 @@ class GemmaRouter(
      * Streams the on-device answer. Returns null when it finished, or the reason and cause when it
      * failed before the first chunk. Failures after the first chunk are thrown.
      */
-    private suspend fun FlowCollector<RoutedChunk>.emitOnDevice(prompt: Prompt): Pair<FallbackReason, Throwable?>? =
+    private suspend fun FlowCollector<RoutedChunk>.emitOnDevice(
+        prompt: Prompt,
+        tag: FallbackReason?,
+    ): Pair<FallbackReason, Throwable?>? =
         coroutineScope {
             val answer = StringBuilder()
             // Errors travel as items, so a failing engine doesn't cancel this scope
@@ -154,7 +223,7 @@ class GemmaRouter(
                     val chunk = item.getOrThrow()
                     if (chunk.isEmpty()) continue
                     answer.append(chunk)
-                    emit(RoutedChunk(answer.toString(), AnswerSource.ON_DEVICE))
+                    emit(RoutedChunk(answer.toString(), AnswerSource.ON_DEVICE, tag))
                 }
             } finally {
                 chunks.cancel()

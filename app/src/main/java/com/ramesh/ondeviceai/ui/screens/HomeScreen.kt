@@ -31,6 +31,7 @@ import android.content.ClipData
 import android.widget.Toast
 import com.ramesh.ondeviceai.data.*
 import com.ramesh.gemmarouter.EngineState
+import com.ramesh.gemmarouter.router.RoutingPolicy
 import com.ramesh.ondeviceai.ui.AiViewModel
 import com.ramesh.ondeviceai.ui.components.*
 import com.ramesh.ondeviceai.ui.theme.*
@@ -88,6 +89,9 @@ fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}) {
                         coroutineScope.launch { drawerState.close() }
                         onOpenBenchmark()
                     },
+                    routingPolicy = uiState.routingPolicy,
+                    cloudAvailable = uiState.cloudAvailable,
+                    onRoutingPolicy = viewModel::setRoutingPolicy,
                 )
             }
         }
@@ -159,7 +163,7 @@ fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}) {
                     isGenerating    = uiState.isGenerating,
                     isListening     = uiState.isListening,
                     rmsLevel        = uiState.rmsLevel,
-                    engineReady     = uiState.engineState == EngineState.Ready || uiState.cloudAvailable,
+                    engineReady     = uiState.engineState == EngineState.Ready || uiState.cloudUsable,
                     isAiSpeaking    = uiState.isAiSpeaking,
                     onStopSpeaking  = viewModel::stopSpeaking,
                     onStopGeneration = viewModel::stopGeneration,
@@ -194,7 +198,7 @@ fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}) {
             Column {
                 TopBar(
                     engineState    = uiState.engineState,
-                    cloudAvailable = uiState.cloudAvailable,
+                    cloudAvailable = uiState.cloudUsable,
                     messageCount   = uiState.messages.size,
                     isVoiceEnabled = uiState.isVoiceEnabled,
                     onMenuClick    = { coroutineScope.launch { drawerState.open() } },
@@ -347,12 +351,52 @@ private fun TopBar(
     }
 }
 
+/** Where answers come from (T20). */
+@Composable
+private fun RoutingPolicyPicker(
+    selected: RoutingPolicy,
+    cloudAvailable: Boolean,
+    onSelect: (RoutingPolicy) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Answer with", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RoutingPolicy.entries.forEach { policy ->
+                FilterChip(
+                    selected = policy == selected,
+                    onClick = { onSelect(policy) },
+                    label = { Text(policyLabel(policy), style = MaterialTheme.typography.labelSmall) },
+                )
+            }
+        }
+        Text(
+            text = when {
+                selected == RoutingPolicy.ON_DEVICE_ONLY -> "Private: nothing leaves the phone."
+                !cloudAvailable -> "Cloud not set up (docs/cloud-fallback.md): answers stay on the phone."
+                selected == RoutingPolicy.PREFER_CLOUD -> "Cloud first, phone if the cloud fails."
+                else -> "Phone first, cloud if the phone can't answer."
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+        )
+    }
+}
+
+internal fun policyLabel(policy: RoutingPolicy): String = when (policy) {
+    RoutingPolicy.PREFER_ON_DEVICE -> "Phone first"
+    RoutingPolicy.ON_DEVICE_ONLY -> "Phone only"
+    RoutingPolicy.PREFER_CLOUD -> "Cloud first"
+}
+
 @Composable
 private fun HistoryDrawerContent(
     messages: List<ChatMessage>,
     onNewChat: () -> Unit,
     onClose: () -> Unit,
     onOpenBenchmark: () -> Unit,
+    routingPolicy: RoutingPolicy,
+    cloudAvailable: Boolean,
+    onRoutingPolicy: (RoutingPolicy) -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -390,6 +434,8 @@ private fun HistoryDrawerContent(
             Spacer(Modifier.width(8.dp))
             Text("Benchmark", color = TextPrimary)
         }
+
+        RoutingPolicyPicker(routingPolicy, cloudAvailable, onRoutingPolicy)
 
         HorizontalDivider(color = BorderSubtle.copy(alpha = 0.5f))
 

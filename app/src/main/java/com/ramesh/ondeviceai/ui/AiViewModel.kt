@@ -16,6 +16,7 @@ import com.ramesh.gemmarouter.benchmark.ResourceMonitor
 import com.ramesh.gemmarouter.cloud.CloudProvider
 import com.ramesh.gemmarouter.router.AndroidAvailableMemory
 import com.ramesh.gemmarouter.router.GemmaRouter
+import com.ramesh.gemmarouter.router.RoutingPolicy
 import com.ramesh.gemmarouter.firebase.FirebaseCloudProvider
 import com.ramesh.ondeviceai.AppCheckSetup
 import android.util.Log
@@ -51,7 +52,12 @@ data class UiState(
     val contextPressure: Float = 0f,
     /** A cloud model is set up (Firebase config present) and answers when the on-device one can't. */
     val cloudAvailable: Boolean = false,
-)
+    /** Phone first, phone only, or cloud first (T20); saved across launches. */
+    val routingPolicy: RoutingPolicy = RoutingPolicy.PREFER_ON_DEVICE,
+) {
+    /** The cloud can be used for the next answer. */
+    val cloudUsable: Boolean get() = cloudAvailable && routingPolicy != RoutingPolicy.ON_DEVICE_ONLY
+}
 
 class AiViewModel(application: Application) : AndroidViewModel(application), TextToSpeech.OnInitListener {
 
@@ -75,6 +81,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         memory = AndroidAvailableMemory(application),
         thermal = AndroidThermalReader(application),
         isModelDownloaded = { modelFileExists },
+        policy = RoutingPolicyStore.load(application),
     )
     private val repository = AiRepository(engine, router)
     private var tts: TextToSpeech? = null
@@ -89,7 +96,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         viewModelScope.launch {
             engine.state.collect { state -> _uiState.update { it.copy(engineState = state) } }
         }
-        _uiState.update { it.copy(cloudAvailable = cloud?.isAvailable() == true) }
+        _uiState.update { it.copy(cloudAvailable = cloud?.isAvailable() == true, routingPolicy = router.policy) }
     }
 
     fun initTts(context: Context) {
@@ -205,6 +212,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
     fun releaseEngine() {
         stopGeneration()
         engine.close()
+    }
+
+    /** Switches where answers come from; applies from the next message and is remembered. */
+    fun setRoutingPolicy(policy: RoutingPolicy) {
+        router.policy = policy
+        RoutingPolicyStore.save(getApplication(), policy)
+        _uiState.update { it.copy(routingPolicy = policy) }
     }
 
     fun setInputText(text: String) =
