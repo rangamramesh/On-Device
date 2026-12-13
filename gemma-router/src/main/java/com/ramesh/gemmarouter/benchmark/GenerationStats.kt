@@ -2,11 +2,12 @@ package com.ramesh.gemmarouter.benchmark
 
 /** Where the numbers in [GenerationStats] came from. */
 enum class StatsSource {
-    /** Measured inside the runtime: exact token counts and rates. */
+    /** LiteRT-LM's own benchmark counters. */
     NATIVE,
-
-    /** Measured with a clock around the stream: no token counts. */
+    /** Measured with the clock around the stream; token counts estimated from streamed chunks. */
     WALL_CLOCK,
+    /** Native load and first-token times, with clock-based token rates where the runtime reported none. */
+    MIXED,
 }
 
 /**
@@ -69,6 +70,18 @@ class GenerationTimer(private val nowNanos: () -> Long = System::nanoTime) {
         chunks++
     }
 
+    /**
+     * Decode phase estimated from the stream: one chunk per token after the first, timed from the
+     * first chunk to the last. LiteRT-LM streams one token per callback, so this is close; null with
+     * fewer than two chunks.
+     */
+    fun decodeEstimate(): TokenPhase? {
+        val first = firstChunkNanos ?: return null
+        val last = lastChunkNanos ?: return null
+        if (chunks < 2 || last <= first) return null
+        return TokenPhase(tokens = chunks - 1, durationMs = (last - first) / 1e6)
+    }
+
     /** Wall-clock stats, or null if [start] wasn't called or no text arrived. */
     fun stats(): GenerationStats? {
         val start = startNanos ?: return null
@@ -80,7 +93,25 @@ class GenerationTimer(private val nowNanos: () -> Long = System::nanoTime) {
             timeToFirstTokenMs = (first - start) / 1e6,
             totalMs = (last - start) / 1e6,
             prefill = null,
-            decode = null,
+            decode = decodeEstimate(),
         )
     }
+}
+
+/**
+ * Combines the runtime's numbers with clock measurements. Some phones / runtime versions report
+ * load and first-token times but zero token counts (seen on a Galaxy S24 FE, LiteRT-LM 0.20.1):
+ * then the clock-based decode estimate fills in, and a zero prefill becomes "not measured" (null).
+ */
+fun combineStats(native: GenerationStats?, clock: GenerationStats?): GenerationStats? {
+    if (native == null) return clock
+    val nativeDecodeOk = (native.decode?.tokens ?: 0) > 0
+    val nativePrefillOk = (native.prefill?.tokens ?: 0) > 0
+    if (nativeDecodeOk && nativePrefillOk) return native
+    return native.copy(
+        source = StatsSource.MIXED,
+        prefill = if (nativePrefillOk) native.prefill else null,
+        decode = if (nativeDecodeOk) native.decode else clock?.decode,
+        timeToFirstTokenMs = if (native.timeToFirstTokenMs > 0) native.timeToFirstTokenMs else clock?.timeToFirstTokenMs ?: 0.0,
+    )
 }

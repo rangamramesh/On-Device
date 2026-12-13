@@ -14,6 +14,7 @@ import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.ramesh.gemmarouter.benchmark.GenerationStats
 import com.ramesh.gemmarouter.benchmark.GenerationTimer
+import com.ramesh.gemmarouter.benchmark.combineStats
 import com.ramesh.gemmarouter.benchmark.ResourceMonitor
 import com.ramesh.gemmarouter.benchmark.ResourceUsage
 import com.ramesh.gemmarouter.benchmark.StatsSource
@@ -136,8 +137,9 @@ class LiteRtEngine(
             usage = session?.stop()
         }
 
-        val stats = ((if (activeConfig.collectStats) nativeStats(activeConversation, timer) else null) ?: timer.stats())
-            ?.copy(resources = usage)
+        val clock = timer.stats()
+        val native = if (activeConfig.collectStats) nativeStats(activeConversation, timer) else null
+        val stats = combineStats(native, clock)?.copy(resources = usage)
         lastStats = stats
         stats?.let { Log.i(TAG, "Generation stats: ${it.summary()}") }
     }
