@@ -3,11 +3,21 @@ package com.ramesh.ondeviceai.data
 import android.graphics.Bitmap
 import com.ramesh.gemmarouter.InferenceEngine
 import com.ramesh.gemmarouter.Prompt
+import com.ramesh.gemmarouter.router.GemmaRouter
+import com.ramesh.gemmarouter.router.RoutedChunk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import java.io.ByteArrayOutputStream
 
-class AiRepository(private val engine: InferenceEngine) {
+/**
+ * Chat on top of [GemmaRouter]: on-device when possible, cloud otherwise.
+ * Without a router argument it is on-device only (with the router's timeouts).
+ */
+class AiRepository(
+    private val engine: InferenceEngine,
+    private val router: GemmaRouter = GemmaRouter(engine),
+) {
 
     private var isPersonaInitialized = false
 
@@ -25,7 +35,13 @@ class AiRepository(private val engine: InferenceEngine) {
         image: Bitmap? = null,
     ): Flow<String> = sendMessage(text, image?.toJpegBytes())
 
-    internal fun sendMessage(text: String, imageBytes: ByteArray?): Flow<String> = flow {
+    internal fun sendMessage(text: String, imageBytes: ByteArray?): Flow<String> =
+        sendRouted(text, imageBytes).map { it.text }
+
+    /** Like [sendMessage], with where each answer came from (on-device or cloud) and why. */
+    fun sendRouted(text: String, image: Bitmap?): Flow<RoutedChunk> = sendRouted(text, image?.toJpegBytes())
+
+    internal fun sendRouted(text: String, imageBytes: ByteArray?): Flow<RoutedChunk> = flow {
         // Inject the system persona on the first message after a reset
         val promptText = if (!isPersonaInitialized) {
             isPersonaInitialized = true
@@ -40,11 +56,7 @@ class AiRepository(private val engine: InferenceEngine) {
 
         val prompt = Prompt(text = finalPrompt, images = listOfNotNull(imageBytes))
 
-        val fullResponse = StringBuilder()
-        engine.generate(prompt).collect { chunk ->
-            fullResponse.append(chunk)
-            emit(fullResponse.toString())
-        }
+        router.generate(prompt).collect { emit(it) }
     }
 
     private fun Bitmap.toJpegBytes(): ByteArray =
