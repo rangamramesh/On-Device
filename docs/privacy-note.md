@@ -1,0 +1,24 @@
+# Privacy note — Gemma Router sample app
+
+_Last updated: December 2026. Draft: review before publishing._
+
+**Your chats stay on your phone.** With the default "Phone first" setting, answers are made by
+a model running on your phone. If the phone can't answer and you have set up the optional cloud
+fallback, that message is sent to Google's Gemini through Firebase AI Logic. Choose **Phone only**
+in the drawer and nothing you type ever leaves the phone. Each answer shows whether it came from
+the phone or the cloud.
+
+**Chat history** is saved only in the app's private storage on your phone. "New Chat" deletes it.
+
+**Model downloads** come from Hugging Face. Your Hugging Face token is encrypted with the
+Android Keystore and used only for those downloads.
+
+**Benchmark results** are saved on your phone. They contain timings, memory use, heat level and
+your phone model; no prompts or personal data. They are only shared if you share them yourself,
+or, in a future version, if you turn on result sharing. That is off by default, shows you the
+exact data first, and sends only: phone maker and model, chip, Android version, RAM in whole GB,
+the month, and the speed numbers. No identifiers of any kind.
+
+**No analytics, ads or tracking** are in the app.
+
+Questions: open an issue in the project repository.
