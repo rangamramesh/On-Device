@@ -50,6 +50,23 @@ The app loads the model from its private storage at:
 
 To use another file name or location, change `modelPath` in `ui/AiViewModel.kt`.
 
+## Downloading Gemma models in the app
+
+Gemma models are gated on Hugging Face, so the app needs your own access token. No token is bundled with the app.
+
+1. **Accept the terms on Hugging Face.** Open the model's page (for example
+   [litert-community/Gemma3-1B-IT](https://huggingface.co/litert-community/Gemma3-1B-IT)), sign in, and accept the
+   Gemma terms. Do this once per model repository.
+2. **Create a token.** At [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens), create a
+   **Read** token. It starts with `hf_`.
+3. **Save it in the app.** Open the drawer, then **Benchmark**, then **Models**. Paste the token and tap **Save**.
+   It is stored encrypted with a key in the Android Keystore, and it is only sent to Hugging Face.
+4. **Download.** Tap **Download** next to a model and agree to the Gemma Terms of Use in the dialog. Downloads run
+   in the background on Wi-Fi, resume after interruptions, and are checked before use.
+
+If a download says **Access denied**, the token is missing or wrong, or the terms weren't accepted on the model's
+Hugging Face page for that account.
+
 ## Project structure
 
 The project has two modules: **`:gemma-router`**, the reusable on-device inference library, and **`:app`**, the
