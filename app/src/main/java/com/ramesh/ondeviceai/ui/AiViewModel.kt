@@ -275,7 +275,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
                         val response = chunk.text
                         finalResponse = response
                         // Show the answer as it grows; keep the streaming cursor until it ends
-                        updateMessage(placeholderId) { it.copy(text = response, isStreaming = true) }
+                        updateMessage(placeholderId) {
+                            it.copy(text = response, isStreaming = true, source = chunk.source, fallbackReason = chunk.fallbackReason)
+                        }
                     }
 
                 // The answer is complete: save once and speak once

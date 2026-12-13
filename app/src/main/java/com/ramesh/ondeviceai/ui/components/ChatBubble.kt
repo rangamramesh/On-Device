@@ -40,17 +40,27 @@ fun ChatBubble(
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
     ) {
-        // Role label
-        Text(
-            text  = if (isUser) "You" else "Gemma",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isUser) WarmAmber.copy(alpha = 0.7f) else ArcaneLight.copy(alpha = 0.7f),
+        // Role label, plus where a model answer came from (T21)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(
                 start  = if (isUser) 0.dp else 12.dp,
                 end    = if (isUser) 12.dp else 0.dp,
                 bottom = 3.dp,
+            ),
+        ) {
+            Text(
+                text  = if (isUser) "You" else "Gemma",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isUser) WarmAmber.copy(alpha = 0.7f) else ArcaneLight.copy(alpha = 0.7f),
             )
-        )
+            if (!isUser) {
+                answerBadge(message.source, message.fallbackReason)?.let { badge ->
+                    SourceBadge(badge, isCloud = message.source == com.ramesh.gemmarouter.router.AnswerSource.CLOUD)
+                }
+            }
+        }
 
         // Bubble
         Box(
@@ -143,6 +153,22 @@ fun ChatBubble(
             }
         }
     }
+}
+
+/** Small pill: teal for on-device, amber for cloud. */
+@Composable
+private fun SourceBadge(text: String, isCloud: Boolean) {
+    val color = if (isCloud) WarmAmber else NeonTeal
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.12f))
+            .border(0.5.dp, color.copy(alpha = 0.4f), RoundedCornerShape(50))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 /**
