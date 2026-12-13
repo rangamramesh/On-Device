@@ -206,14 +206,37 @@ internal fun Prompt.toContents(): Contents =
         Contents.of(images.map { Content.ImageBytes(it) } + Content.Text(text))
     }
 
-/** Maps LiteRT-LM's benchmark numbers (seconds and rates) to [GenerationStats]. */
-internal fun BenchmarkInfo.toGenerationStats(totalMs: Double?): GenerationStats {
-    val prefill = TokenPhase.fromRate(lastPrefillTokenCount, lastPrefillTokensPerSecond)
-    val decode = TokenPhase.fromRate(lastDecodeTokenCount, lastDecodeTokensPerSecond)
-    val ttftMs = timeToFirstTokenInSecond * 1000.0
+/** Maps LiteRT-LM's benchmark numbers to [GenerationStats]. */
+internal fun BenchmarkInfo.toGenerationStats(totalMs: Double?): GenerationStats =
+    nativeGenerationStats(
+        initSeconds = initTimeInSecond,
+        timeToFirstTokenSeconds = timeToFirstTokenInSecond,
+        prefillTokens = lastPrefillTokenCount,
+        prefillTokensPerSecond = lastPrefillTokensPerSecond,
+        decodeTokens = lastDecodeTokenCount,
+        decodeTokensPerSecond = lastDecodeTokensPerSecond,
+        totalMs = totalMs,
+    )
+
+/**
+ * Builds [GenerationStats] from a runtime's numbers (seconds and rates).
+ * Kept free of LiteRT-LM types so it can be unit-tested on any JVM.
+ */
+internal fun nativeGenerationStats(
+    initSeconds: Double,
+    timeToFirstTokenSeconds: Double,
+    prefillTokens: Int,
+    prefillTokensPerSecond: Double,
+    decodeTokens: Int,
+    decodeTokensPerSecond: Double,
+    totalMs: Double?,
+): GenerationStats {
+    val prefill = TokenPhase.fromRate(prefillTokens, prefillTokensPerSecond)
+    val decode = TokenPhase.fromRate(decodeTokens, decodeTokensPerSecond)
+    val ttftMs = timeToFirstTokenSeconds * 1000.0
     return GenerationStats(
         source = StatsSource.NATIVE,
-        initMs = initTimeInSecond * 1000.0,
+        initMs = initSeconds * 1000.0,
         timeToFirstTokenMs = ttftMs,
         totalMs = totalMs ?: (ttftMs + decode.durationMs),
         prefill = prefill,

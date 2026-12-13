@@ -1,7 +1,6 @@
 package com.ramesh.gemmarouter.benchmark
 
-import com.google.ai.edge.litertlm.BenchmarkInfo
-import com.ramesh.gemmarouter.toGenerationStats
+import com.ramesh.gemmarouter.nativeGenerationStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,13 +8,16 @@ import org.junit.Test
 
 class GenerationStatsTest {
 
-    private fun info(ttft: Double) = BenchmarkInfo(
-        initTimeInSecond = 1.0,
-        timeToFirstTokenInSecond = ttft,
-        lastPrefillTokenCount = 10,
-        lastDecodeTokenCount = 20,
-        lastPrefillTokensPerSecond = 100.0,
-        lastDecodeTokensPerSecond = 10.0,
+    // LiteRT-LM classes need a newer JVM than the test runner, so tests use the
+    // plain-number mapping that BenchmarkInfo.toGenerationStats() delegates to.
+    private fun stats(ttft: Double, totalMs: Double? = null) = nativeGenerationStats(
+        initSeconds = 1.0,
+        timeToFirstTokenSeconds = ttft,
+        prefillTokens = 10,
+        prefillTokensPerSecond = 100.0,
+        decodeTokens = 20,
+        decodeTokensPerSecond = 10.0,
+        totalMs = totalMs,
     )
 
     @Test
@@ -46,16 +48,15 @@ class GenerationStatsTest {
 
     @Test
     fun `native benchmark numbers map to milliseconds and phases`() {
-        val info = BenchmarkInfo(
-            initTimeInSecond = 2.5,
-            timeToFirstTokenInSecond = 0.3,
-            lastPrefillTokenCount = 120,
-            lastPrefillTokensPerSecond = 400.0,
-            lastDecodeTokenCount = 64,
-            lastDecodeTokensPerSecond = 16.0,
+        val stats = nativeGenerationStats(
+            initSeconds = 2.5,
+            timeToFirstTokenSeconds = 0.3,
+            prefillTokens = 120,
+            prefillTokensPerSecond = 400.0,
+            decodeTokens = 64,
+            decodeTokensPerSecond = 16.0,
+            totalMs = 4_400.0,
         )
-
-        val stats = info.toGenerationStats(totalMs = 4_400.0)
 
         assertEquals(StatsSource.NATIVE, stats.source)
         assertEquals(2_500.0, stats.initMs!!, 1e-9)
@@ -75,7 +76,7 @@ class GenerationStatsTest {
 
     @Test
     fun `summary is one readable line`() {
-        val line = info(ttft = 0.25).toGenerationStats(null).summary()
+        val line = stats(ttft = 0.25).summary()
         assertTrue(line, line.contains("ttft=250.0ms") && line.contains("decode=20tok@10.0tok/s"))
     }
 }
