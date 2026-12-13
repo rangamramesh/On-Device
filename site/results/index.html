@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemma on real phones: benchmark results</title>
+<style>
+  :root { --bg:#fff; --fg:#1b1b1f; --muted:#5f6068; --line:#e3e3e8; --cpu:#d97706; --gpu:#0f766e; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121214; --fg:#ececf1; --muted:#9a9aa5; --line:#2a2a30; --cpu:#f59e0b; --gpu:#2dd4bf; --bad:#f87171; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .stats { display:flex; gap:24px; flex-wrap:wrap; margin: 0 0 24px; }
+  .stat b { display:block; font-size:24px; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  h2 { font-size: 18px; margin: 32px 0 8px; }
+  .legend { display:flex; gap:16px; color:var(--muted); font-size:13px; margin-bottom:8px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:middle; }
+  .chart .row { display:grid; grid-template-columns: 220px 1fr 64px; align-items:center; gap:10px; margin:4px 0; font-size:13px; }
+  .chart .label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chart .track { background: var(--line); border-radius: 3px; height: 14px; }
+  .chart .bar { height: 14px; border-radius: 3px; }
+  .chart .val { text-align:right; font-variant-numeric: tabular-nums; }
+  .filters { display:flex; gap:12px; flex-wrap:wrap; margin: 0 0 8px; }
+  select { font: inherit; padding: 4px 8px; background: var(--bg); color: var(--fg); border:1px solid var(--line); border-radius:6px; }
+  .tablewrap { overflow-x:auto; }
+  table { border-collapse: collapse; width:100%; font-size: 13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color: var(--muted); font-weight:600; cursor:pointer; user-select:none; }
+  td.num { text-align:right; font-variant-numeric: tabular-nums; }
+  .warn { color: var(--bad); }
+  .empty { padding: 24px; border:1px dashed var(--line); border-radius:8px; color: var(--muted); }
+  footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gemma on real phones</h1>
+  <p class="sub">How fast Gemma models run on-device, measured on real Android phones with
+    <a href="#how">Gemma Router</a>'s benchmark. Higher decode speed means faster answers.</p>
+
+  <div class="stats" id="stats"></div>
+
+  <div id="content"></div>
+
+  <footer id="how">
+    Each row is the median of 3 runs after a warm-up, per prompt size. Runs where the phone throttled
+    for heat are marked. Files hold timings, memory, heat and phone model only; never prompts or user data.
+  </footer>
+</main>
+<script>
+"use strict";
+const fmt = (v, d = 1) => v == null || Number.isNaN(v) ? "–" : Number(v).toFixed(d);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const deviceName = r => `${r.manufacturer} ${r.model}`.trim();
+
+function summarize(rows) {
+  // One bar per phone + model + backend: mean decode tok/s across prompt sizes
+  const groups = new Map();
+  for (const r of rows) {
+    const key = `${deviceName(r)}|${r.modelId}|${r.backend}`;
+    const g = groups.get(key) || { device: deviceName(r), modelId: r.modelId, backend: r.backend, sum: 0, n: 0 };
+    g.sum += r.decodeTokensPerSecond || 0; g.n += 1;
+    groups.set(key, g);
+  }
+  return [...groups.values()].map(g => ({ ...g, decode: g.sum / g.n })).sort((a, b) => b.decode - a.decode);
+}
+
+function render(doc) {
+  const rows = doc.rows || [];
+  const stats = document.getElementById("stats");
+  const content = document.getElementById("content");
+  const best = rows.reduce((m, r) => Math.max(m, r.decodeTokensPerSecond || 0), 0);
+  stats.innerHTML = [
+    [doc.devices || 0, "phones"],
+    [new Set(rows.map(r => r.modelId)).size, "models"],
+    [rows.length, "measurements"],
+    [best ? fmt(best) : "–", "best decode tok/s"],
+  ].map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+
+  if (!rows.length) {
+    content.innerHTML = `<p class="empty">No results yet. Run the Benchmark screen in the app on a phone and add the JSON file to <code>results/</code>.</p>`;
+    return;
+  }
+
+  const summary = summarize(rows);
+  const max = Math.max(...summary.map(s => s.decode), 1);
+  const bars = summary.map(s => `
+    <div class="row">
+      <div class="label" title="${esc(s.device)} · ${esc(s.modelId)} · ${esc(s.backend)}">${esc(s.device)} · ${esc(s.modelId)} · ${esc(s.backend)}</div>
+      <div class="track"><div class="bar" style="width:${(100 * s.decode / max).toFixed(1)}%;background:var(--${s.backend === "GPU" ? "gpu" : "cpu"})"></div></div>
+      <div class="val">${fmt(s.decode)}</div>
+    </div>`).join("");
+
+  const models = [...new Set(rows.map(r => r.modelId))].sort();
+  const prompts = [...new Set(rows.map(r => r.promptId))].sort();
+  content.innerHTML = `
+    <h2>Decode speed (tokens/second)</h2>
+    <div class="legend"><span><i style="background:var(--gpu)"></i>GPU</span><span><i style="background:var(--cpu)"></i>CPU</span><span>Mean over prompt sizes</span></div>
+    <div class="chart">${bars}</div>
+    <h2>All measurements</h2>
+    <div class="filters">
+      <label>Model <select id="fModel"><option value="">All</option>${models.map(m => `<option>${esc(m)}</option>`).join("")}</select></label>
+      <label>Prompt <select id="fPrompt"><option value="">All</option>${prompts.map(p => `<option>${esc(p)}</option>`).join("")}</select></label>
+    </div>
+    <div class="tablewrap"><table id="tbl"></table></div>`;
+
+  const cols = [
+    ["Phone", r => deviceName(r), false], ["SoC", r => r.socModel || "–", false], ["RAM GB", r => fmt(r.totalRamMb / 1024, 0), true],
+    ["Model", r => r.modelId, false], ["Backend", r => r.backend, false], ["Prompt", r => r.promptId, false],
+    ["Decode tok/s", r => fmt(r.decodeTokensPerSecond), true], ["Prefill tok/s", r => fmt(r.prefillTokensPerSecond, 0), true],
+    ["First token ms", r => fmt(r.timeToFirstTokenMs, 0), true], ["Load ms", r => fmt(r.initMs, 0), true],
+    ["Peak MB", r => r.peakMemoryMb ?? "–", true], ["Heat", r => r.worstThermal, false],
+  ];
+  const raw = [r => deviceName(r), r => r.socModel, r => r.totalRamMb, r => r.modelId, r => r.backend, r => r.promptId,
+    r => r.decodeTokensPerSecond, r => r.prefillTokensPerSecond, r => r.timeToFirstTokenMs, r => r.initMs, r => r.peakMemoryMb, r => r.worstThermal];
+  let sortCol = 6, sortDir = -1;
+
+  function drawTable() {
+    const fm = document.getElementById("fModel").value, fp = document.getElementById("fPrompt").value;
+    const shown = rows.filter(r => (!fm || r.modelId === fm) && (!fp || r.promptId === fp))
+      .sort((a, b) => { const x = raw[sortCol](a), y = raw[sortCol](b); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+    document.getElementById("tbl").innerHTML =
+      `<thead><tr>${cols.map(([h], i) => `<th data-i="${i}">${esc(h)}${i === sortCol ? (sortDir < 0 ? " ▾" : " ▴") : ""}</th>`).join("")}</tr></thead>` +
+      `<tbody>${shown.map(r => `<tr${r.representative === false ? ' class="warn" title="Phone throttled for heat: not representative"' : ""}>` +
+        cols.map(([, get, num]) => `<td${num ? ' class="num"' : ""}>${esc(get(r))}</td>`).join("") + "</tr>").join("")}</tbody>`;
+    document.querySelectorAll("#tbl th").forEach(th => th.onclick = () => {
+      const i = Number(th.dataset.i); sortDir = i === sortCol ? -sortDir : -1; sortCol = i; drawTable();
+    });
+  }
+  document.getElementById("fModel").onchange = drawTable;
+  document.getElementById("fPrompt").onchange = drawTable;
+  drawTable();
+}
+
+fetch("results.json", { cache: "no-store" })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(render)
+  .catch(e => { document.getElementById("content").innerHTML = `<p class="empty">Couldn't load results.json (${esc(e.message)}).</p>`; });
+</script>
+</body>
+</html>
