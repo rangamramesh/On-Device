@@ -24,11 +24,11 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v7
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       # Caches Gradle files and checks that the Gradle wrapper is genuine
       - name: Set up Gradle
