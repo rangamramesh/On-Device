@@ -9,6 +9,15 @@ import org.junit.Test
 
 class GenerationStatsTest {
 
+    private fun info(ttft: Double) = BenchmarkInfo(
+        initTimeInSecond = 1.0,
+        timeToFirstTokenInSecond = ttft,
+        lastPrefillTokenCount = 10,
+        lastDecodeTokenCount = 20,
+        lastPrefillTokensPerSecond = 100.0,
+        lastDecodeTokensPerSecond = 10.0,
+    )
+
     @Test
     fun `timer measures time to first chunk and total`() {
         var now = 0L
@@ -60,13 +69,13 @@ class GenerationStatsTest {
 
     @Test
     fun `without a clock total the native total is ttft plus decode`() {
-        val info = BenchmarkInfo(1.0, 0.5, 10, 100.0, 20, 10.0)
+        val info = info(ttft = 0.5)
         assertEquals(2_500.0, info.toGenerationStats(totalMs = null).totalMs, 1e-9)
     }
 
     @Test
     fun `summary is one readable line`() {
-        val line = BenchmarkInfo(1.0, 0.25, 10, 100.0, 20, 10.0).toGenerationStats(null).summary()
+        val line = info(ttft = 0.25).toGenerationStats(null).summary()
         assertTrue(line, line.contains("ttft=250.0ms") && line.contains("decode=20tok@10.0tok/s"))
     }
 }
