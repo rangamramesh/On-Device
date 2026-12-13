@@ -161,6 +161,7 @@ class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
                     visionBackend = ComputeBackend.GPU, // the app accepts photos
                     maxTokens = 2048,
                     cacheDir = context.cacheDir.path,
+                    collectStats = true, // logs timing and token rates after each answer (T07)
                 )
             )
         }

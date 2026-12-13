@@ -32,6 +32,11 @@ class LiteRtEngineTest {
     }
 
     @Test
+    fun `no stats before the first answer`() {
+        assertEquals(null, LiteRtEngine().lastStats())
+    }
+
+    @Test
     fun `close is safe when nothing is loaded`() {
         val engine = LiteRtEngine()
         engine.close()

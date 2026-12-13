@@ -27,6 +27,8 @@ data class SamplingConfig(
  * @property maxTokens Context window: prompt plus answer, in tokens.
  * @property cacheDir Folder the runtime may use for compiled kernels, or `null` for none.
  * @property sampling How tokens are sampled.
+ * @property collectStats Ask the runtime for exact timing and token counts after each answer
+ *   (see [InferenceEngine.lastStats]). Without it, only clock timings are available.
  */
 data class InferenceConfig(
     val modelPath: String,
@@ -35,6 +37,7 @@ data class InferenceConfig(
     val maxTokens: Int = 2048,
     val cacheDir: String? = null,
     val sampling: SamplingConfig = SamplingConfig(),
+    val collectStats: Boolean = false,
 ) {
     init {
         require(modelPath.isNotBlank()) { "modelPath must not be blank" }
