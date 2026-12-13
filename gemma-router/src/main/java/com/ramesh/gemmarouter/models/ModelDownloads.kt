@@ -1,0 +1,127 @@
+package com.ramesh.gemmarouter.models
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** Where a model download stands. */
+sealed class DownloadState {
+    data object NotStarted : DownloadState()
+    data object Queued : DownloadState()
+    data class Running(val progress: DownloadProgress) : DownloadState()
+    data class Done(val file: File) : DownloadState()
+    data class Failed(val message: String) : DownloadState()
+}
+
+/**
+ * Background downloads with WorkManager: they survive the app closing, wait for the right
+ * network, and resume after interruptions (the worker retries and continues the .part file).
+ */
+object ModelDownloads {
+
+    fun modelsDir(context: Context): File = File(context.filesDir, "models")
+
+    fun file(context: Context, spec: ModelSpec): File = ModelDownloader().targetFile(modelsDir(context), spec)
+
+    fun isDownloaded(context: Context, spec: ModelSpec): Boolean = ModelDownloader().isDownloaded(modelsDir(context), spec)
+
+    /**
+     * Starts (or keeps) the download of [spec].
+     *
+     * @param wifiOnly Wait for an unmetered network, so big models don't use mobile data.
+     * @param authToken Hugging Face token for gated models. Note: WorkManager stores it in the
+     *   app's private database until the work finishes.
+     */
+    fun enqueue(context: Context, spec: ModelSpec, wifiOnly: Boolean = true, authToken: String? = null) {
+        val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+            .setInputData(workDataOf(KEY_MODEL_ID to spec.id, KEY_TOKEN to authToken))
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                    .setRequiresStorageNotLow(true)
+                    .build(),
+            )
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+            .addTag(TAG)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(workName(spec), ExistingWorkPolicy.KEEP, request)
+    }
+
+    fun cancel(context: Context, spec: ModelSpec) {
+        WorkManager.getInstance(context).cancelUniqueWork(workName(spec))
+    }
+
+    /** Live state of [spec]'s download. */
+    fun observe(context: Context, spec: ModelSpec): Flow<DownloadState> =
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(workName(spec)).map { infos ->
+            val info = infos.lastOrNull()
+            if (info == null) {
+                if (isDownloaded(context, spec)) DownloadState.Done(file(context, spec)) else DownloadState.NotStarted
+            } else {
+                toDownloadState(
+                    state = info.state.name,
+                    downloaded = info.progress.getLong(KEY_DOWNLOADED, -1),
+                    total = spec.sizeBytes,
+                    path = info.outputData.getString(KEY_PATH),
+                    error = info.outputData.getString(KEY_ERROR),
+                )
+            }
+        }
+
+    /** Maps WorkManager's state and data to a [DownloadState]; plain values so it can be unit-tested. */
+    internal fun toDownloadState(state: String, downloaded: Long, total: Long, path: String?, error: String?): DownloadState =
+        when (state) {
+            WorkInfo.State.ENQUEUED.name, WorkInfo.State.BLOCKED.name ->
+                if (downloaded > 0) DownloadState.Running(DownloadProgress(downloaded, total)) else DownloadState.Queued
+            WorkInfo.State.RUNNING.name -> DownloadState.Running(DownloadProgress(maxOf(downloaded, 0), total))
+            WorkInfo.State.SUCCEEDED.name ->
+                path?.let { DownloadState.Done(File(it)) } ?: DownloadState.Failed("Download finished without a file")
+            WorkInfo.State.FAILED.name -> DownloadState.Failed(error ?: "Download failed")
+            WorkInfo.State.CANCELLED.name -> DownloadState.NotStarted
+            else -> DownloadState.NotStarted
+        }
+
+    internal fun workName(spec: ModelSpec) = "gemma-router-download-${spec.id}"
+
+    internal const val TAG = "gemma-router-download"
+    internal const val KEY_MODEL_ID = "modelId"
+    internal const val KEY_TOKEN = "token"
+    internal const val KEY_DOWNLOADED = "downloaded"
+    internal const val KEY_PATH = "path"
+    internal const val KEY_ERROR = "error"
+    internal const val MAX_ATTEMPTS = 10
+}
+
+/** Runs one download; retries on network errors so the .part file resumes. */
+class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val id = inputData.getString(ModelDownloads.KEY_MODEL_ID) ?: return failure("No model id")
+        val spec = ModelCatalog.loadDefault(applicationContext).byId(id) ?: return failure("Unknown model '$id'")
+        return try {
+            val file = ModelDownloader().download(
+                spec = spec,
+                modelsDir = ModelDownloads.modelsDir(applicationContext),
+                authToken = inputData.getString(ModelDownloads.KEY_TOKEN),
+            ) { progress -> setProgressAsync(workDataOf(ModelDownloads.KEY_DOWNLOADED to progress.downloadedBytes)) }
+            Result.success(workDataOf(ModelDownloads.KEY_PATH to file.absolutePath))
+        } catch (e: DownloadException) {
+            if (e.retryable && runAttemptCount < ModelDownloads.MAX_ATTEMPTS) Result.retry() else failure(e.message ?: "Download failed")
+        }
+    }
+
+    private fun failure(message: String) = Result.failure(Data.Builder().putString(ModelDownloads.KEY_ERROR, message).build())
+}
