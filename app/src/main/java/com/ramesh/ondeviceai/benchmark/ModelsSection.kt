@@ -201,13 +201,15 @@ private fun ModelRow(spec: ModelSpec, termsAccepted: Boolean, onAskTerms: () -> 
 
 /** "584 MB · needs 6 GB RAM · text" / "2.6 GB · needs 8 GB RAM · text + images" */
 internal fun modelDetails(spec: ModelSpec): String {
-    val size = if (spec.sizeMb >= 1024) String.format(java.util.Locale.ROOT, "%.1f GB", spec.sizeMb / 1024.0) else "${spec.sizeMb} MB"
+    // Decimal units, as Hugging Face shows them (584 MB, 2.6 GB)
+    val mb = spec.sizeBytes / 1_000_000
+    val size = if (mb >= 1000) String.format(java.util.Locale.ROOT, "%.1f GB", spec.sizeBytes / 1e9) else "$mb MB"
     return "$size · needs ${spec.minRamGb} GB RAM · ${if (spec.supportsImages) "text + images" else "text"}"
 }
 
 /** "41% · 240 of 584 MB" */
 internal fun downloadStatus(done: Long, total: Long): String {
-    val mb = 1024 * 1024
+    val mb = 1_000_000L
     val pct = if (total > 0) (done * 100 / total) else 0
     return "$pct% · ${done / mb} of ${total / mb} MB"
 }
