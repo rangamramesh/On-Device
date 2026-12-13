@@ -11,6 +11,7 @@ import com.ramesh.gemmarouter.EngineState
 import com.ramesh.gemmarouter.InferenceConfig
 import com.ramesh.gemmarouter.InferenceEngine
 import com.ramesh.gemmarouter.LiteRtEngine
+import com.ramesh.gemmarouter.loadWithCpuFallback
 import com.ramesh.gemmarouter.benchmark.AndroidThermalReader
 import com.ramesh.gemmarouter.benchmark.ResourceMonitor
 import com.ramesh.gemmarouter.cloud.CloudProvider
@@ -194,7 +195,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
             val history = ChatHistoryManager.loadMessages(context)
             _uiState.update { it.copy(messages = history, contextPressure = AiTokenizer.getContextPressure(history)) }
 
-            engine.load(
+            // GPU first; phones whose GPU can't run the model fall back to CPU (T25)
+            val outcome = engine.loadWithCpuFallback(
                 InferenceConfig(
                     modelPath = model.path,
                     backend = ComputeBackend.GPU,
@@ -205,6 +207,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
                     collectStats = true, // logs timing and token rates after each answer (T07)
                 )
             )
+            if (outcome.fellBackToCpu) Log.w("AiViewModel", "GPU failed, running on CPU: ${outcome.failures}")
         }
     }
 
