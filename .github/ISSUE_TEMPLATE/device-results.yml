@@ -1,0 +1,46 @@
+name: Device benchmark results
+description: Share Gemma Router benchmark numbers from your phone (timings, memory, heat, phone model only)
+title: "[Results] <phone model> — <model> on <CPU/GPU>"
+labels: ["device-results"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Run **Benchmark** in the sample app (drawer > Benchmark), then **Share JSON** and paste it below.
+        The file holds only timings, memory, heat and the phone model — no prompts or personal data.
+        Guide: docs/benchmark-devices.md
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      placeholder: "e.g. Samsung Galaxy A55, 8 GB"
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Backend(s) tested
+      multiple: true
+      options: [CPU, GPU]
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: Benchmark JSON
+      description: Paste the shared JSON (schemaVersion 1). One file per backend is fine.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything odd?
+      description: GPU failed to load, phone got hot, app crashed, very slow…
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Publishing
+      options:
+        - label: I'm happy for these numbers to appear on the public results page.
+          required: true
