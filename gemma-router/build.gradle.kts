@@ -26,6 +26,7 @@ android {
 dependencies {
     // LiteRT-LM stays internal: apps only see the InferenceEngine API.
     implementation(libs.litertlm.android)
+    implementation(libs.gson) // model catalog parsing
     api(libs.kotlinx.coroutines.android) // Flow and StateFlow are part of the public API
 
     testImplementation(libs.junit)
