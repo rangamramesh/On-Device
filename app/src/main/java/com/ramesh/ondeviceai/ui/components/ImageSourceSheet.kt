@@ -12,9 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -99,13 +96,13 @@ fun ImageSourceSheet(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 ImageOptionRow(
-                    icon    = Icons.Outlined.PhotoLibrary,
+                    icon    = AppIcons.PhotoLibrary,
                     label   = "Choose from gallery",
                     subtext = "Pick any photo from your device",
                     onClick = { galleryLauncher.launch("image/*") }
                 )
                 ImageOptionRow(
-                    icon    = Icons.Outlined.CameraAlt,
+                    icon    = AppIcons.CameraAlt,
                     label   = "Take a photo",
                     subtext = "Use your camera right now",
                     onClick = { cameraPermission.launch(Manifest.permission.CAMERA) }
