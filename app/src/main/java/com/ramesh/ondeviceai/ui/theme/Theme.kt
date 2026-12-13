@@ -38,7 +38,7 @@ internal val DarkColors = darkColorScheme(
     outline = P.NV60, outlineVariant = P.NV30, scrim = P.N0,
 )
 
-/** M3 shape scale (Figma "shape/*" variables). */
+/** M3 shape scale (Figma "shape" variables). */
 internal val GemmaShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),
