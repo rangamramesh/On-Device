@@ -154,7 +154,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         if (_uiState.value.engineState is EngineState.Ready) return
 
         viewModelScope.launch(Dispatchers.IO) {
-            val modelPath = "${context.filesDir.absolutePath}/llm/model.litertlm"
+            val modelPath = ModelFiles.defaultModelPath(context)
             
             // Load persistent history
             val history = ChatHistoryManager.loadMessages(context)
@@ -171,6 +171,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
                 )
             )
         }
+    }
+
+    /** Frees the model's memory, e.g. before the benchmark loads its own copy. */
+    fun releaseEngine() {
+        stopGeneration()
+        engine.close()
     }
 
     fun setInputText(text: String) =
