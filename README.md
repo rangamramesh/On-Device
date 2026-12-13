@@ -1,19 +1,87 @@
-# Gemma On-Device AI Assistant
+# Gemma Router — on-device Gemma for Android, with a cloud fallback
 
 [![Android CI](https://github.com/rangamramesh/On-Device/actions/workflows/android-ci.yml/badge.svg)](https://github.com/rangamramesh/On-Device/actions/workflows/android-ci.yml)
 
-A private, fully offline AI assistant for Android. It runs Gemma models on the phone with
-[LiteRT-LM](https://ai.google.dev/edge/litert-lm/overview), so prompts and answers never leave the device
-and there is no network round trip.
+## The problem
 
-## Features
+Running Gemma on the phone is private, free per request and works offline, but Android phones differ
+by 10× in RAM, GPU and heat. A model that flies on a Pixel 9 Pro fails to load on a 4 GB phone, and a
+GPU backend that works on one chip crashes on another. Apps end up either shipping cloud-only or
+hard-coding one model and hoping.
 
-- **Offline inference:** all processing happens on the device.
-- **Text and image input:** ask about a photo from the camera or the gallery.
-- **Chat history:** conversations are saved locally as JSON, with context-aware memory.
-- **Voice:** speech-to-text input and text-to-speech output, with a level visualizer.
-- **Compose UI:** dark theme with Markdown rendering.
-- **GPU acceleration:** the engine runs on the GPU through LiteRT.
+**Gemma Router** picks the right Gemma model and backend for *this* phone from real benchmarks, runs it
+with [LiteRT-LM](https://ai.google.dev/edge/litert-lm/overview), and falls back to the cloud (Gemini via
+Firebase AI Logic) only when the phone can't answer: model missing, low memory, overheating, too slow,
+or an engine error. A privacy mode never touches the cloud.
+
+<!-- Demo GIF: record with docs/demo-gif.md, save as docs/demo.gif, then uncomment:
+![Demo: on-device answer, then cloud fallback](docs/demo.gif)
+-->
+> 🎬 _Demo GIF coming soon (see [docs/demo-gif.md](docs/demo-gif.md))._
+
+## Quickstart
+
+```kotlin
+val engine = LiteRtEngine()
+engine.loadWithCpuFallback(InferenceConfig(modelPath = modelFile.path))   // GPU, else CPU
+val router = GemmaRouter(
+    engine = engine,
+    cloud = FirebaseCloudProvider.ifConfigured(context),   // optional; null = on-device only
+    memory = AndroidAvailableMemory(context),
+    thermal = AndroidThermalReader(context),
+    policy = RoutingPolicy.PREFER_ON_DEVICE,               // or ON_DEVICE_ONLY / PREFER_CLOUD
+)
+router.generate(Prompt("Plan a 3-day trip to Lisbon")).collect { ui.show(it.text, it.source) }
+```
+
+Add it to your app (not published yet, see T27). For now, include the modules from a checkout:
+
+```kotlin
+// settings.gradle.kts
+includeBuild("../On-Device")   // or copy :gemma-router (and :gemma-router-firebase) into your project
+// app/build.gradle.kts
+implementation(project(":gemma-router"))
+implementation(project(":gemma-router-firebase"))   // only if you want the cloud fallback
+```
+
+Once published: `implementation("com.github.rangamramesh.On-Device:gemma-router:0.1.0")`.
+
+Pick a model for the phone with `ModelSelector` (uses device RAM, GPU and an optional speed probe) and
+cache the choice with `SelectionCache`; download it with `ModelDownloads` (resumable, Wi-Fi only,
+licence acceptance required).
+
+## How it works
+
+```mermaid
+flowchart LR
+    App["Your app"] -->|Prompt| Router["GemmaRouter<br/>policy · pre-checks · timeouts"]
+    Router -->|ready, enough RAM, not hot| Engine["LiteRtEngine<br/>(LiteRT-LM, GPU → CPU)"]
+    Router -->|missing model · low RAM · hot · timeout · error| Cloud["CloudProvider<br/>FirebaseCloudProvider (Gemini)"]
+    Engine --> Model[("Gemma .litertlm")]
+    Selector["ModelSelector + SelectionCache"] -->|which model / backend| Engine
+    Profiler["DeviceProfiler"] --> Selector
+    Bench["BenchmarkRunner"] -->|tok/s, TTFT, memory, heat| Selector
+    Downloads["ModelDownloads<br/>(WorkManager, HF token in Keystore)"] --> Model
+    Router -->|RoutedChunk: text + source + reason| App
+```
+
+## Benchmarks
+
+Real-phone numbers live in [`results/`](results/) and render as a page from
+[`site/results/`](site/results/) ([how](docs/results-page.md)).
+
+| Phone | Model | Backend | Decode tok/s | First token |
+| --- | --- | --- | --- | --- |
+| _coming after T22, see [docs/benchmark-devices.md](docs/benchmark-devices.md)_ | | | | |
+
+## The sample app
+
+A private, offline AI assistant built on the library.
+
+- **On-device first:** answers run on the phone; each shows an **On-device** or **Cloud** badge.
+- **Answer with:** Phone first, Phone only (nothing leaves the phone) or Cloud first, from the drawer.
+- **Text and image input**, **voice** in and out, **chat history** saved locally, Markdown rendering.
+- **Benchmark screen:** device profile, model downloads, CPU/GPU runs, share results as JSON.
 
 ## Requirements
 
@@ -48,7 +116,7 @@ The app loads the model from its private storage at:
    You can also use **Device Explorer** in Android Studio: create the `llm` folder under
    `/data/data/com.ramesh.ondeviceai/files/` and upload the file there.
 
-To use another file name or location, change `modelPath` in `ui/AiViewModel.kt`.
+A file copied in this way wins over models downloaded in the app (`data/ModelFiles.kt`).
 
 ## Downloading Gemma models in the app
 
@@ -69,20 +137,26 @@ Hugging Face page for that account.
 
 ## Project structure
 
-The project has two modules: **`:gemma-router`**, the reusable on-device inference library, and **`:app`**, the
-chat app that uses it.
+| Module / folder | What it is |
+| --- | --- |
+| `:gemma-router` | The library: `InferenceEngine`/`LiteRtEngine`, `router/` (GemmaRouter, RoutingPolicy, ModelSelector, SelectionCache), `benchmark/` (runner, stats, resource monitor, JSON, anonymous sharing payload), `device/` (DeviceProfiler), `models/` (catalog, downloads, HF token), `cloud/` (CloudProvider) |
+| `:gemma-router-firebase` | Optional cloud fallback: `FirebaseCloudProvider` (Firebase AI Logic, no API key in the app) |
+| `:app` | Sample chat app + Benchmark screen |
+| `results/` | Benchmark JSON files from real phones (validated in CI) |
+| `site/results/` | Static results page; `tools/build_results.py` builds its data |
+| `docs/` | Setup and design notes: cloud fallback, benchmarking phones, results page, device issues, result sharing, privacy note |
+
+Key files:
 
 | Path | What it does |
 | --- | --- |
 | `gemma-router/.../InferenceEngine.kt` | Public API: `load(config)`, `generate(prompt)` (streams text), `resetConversation()`, `close()` |
-| `gemma-router/.../LiteRtEngine.kt` | `InferenceEngine` backed by LiteRT-LM |
-| `gemma-router/.../InferenceConfig.kt` | Model path, CPU/GPU backend, optional vision backend, token limit, sampling |
-| `app/.../ui/HomeScreen.kt` | Main chat screen (Jetpack Compose) |
-| `app/.../ui/AiViewModel.kt` | UI state, speech-to-text and text-to-speech, chat persistence, engine settings and model path |
-| `app/.../data/AiRepository.kt` | Adds the system persona and sends text and image prompts to the engine |
-| `app/.../data/ChatHistoryManager.kt` | Saves and loads conversations as local JSON |
-| `app/.../engine/AiTokenizer.kt` | Estimates token use to show how full the context window is |
-| `app/.../ui/theme/AppIcons.kt` | The 15 Material icons the app uses |
+| `gemma-router/.../LiteRtEngine.kt` | `InferenceEngine` backed by LiteRT-LM; `loadWithCpuFallback()` retries GPU failures on CPU |
+| `gemma-router/.../router/GemmaRouter.kt` | On-device vs cloud per answer, with fallback reasons and timeouts |
+| `gemma-router/.../router/ModelSelector.kt` | Picks the largest model and backend that fit the phone |
+| `app/.../ui/AiViewModel.kt` | Builds the router; chat, voice, history |
+| `app/.../ui/screens/HomeScreen.kt` | Chat screen and drawer (routing policy) |
+| `app/.../benchmark/BenchmarkScreen.kt` | Benchmark and model downloads |
 
 Build and run the unit tests with:
 
@@ -92,9 +166,10 @@ Build and run the unit tests with:
 
 ## Troubleshooting
 
-- **"Engine init failed" or "Model not found":** check that the model is at the path above and that your phone supports GPU
-  acceleration (OpenCL or OpenGL).
-- **Out of memory:** large models can crash phones with little RAM. Use a smaller quantized Gemma model.
+- **"Engine init failed" or "Model not found":** check that the model is at the path above. GPU load failures
+  retry on CPU automatically (Logcat: "GPU failed, running on CPU").
+- **"Not enough memory for this model":** use a smaller model (Gemma 3 1B needs about 6 GB RAM), or set up the
+  cloud fallback ([docs/cloud-fallback.md](docs/cloud-fallback.md)).
 - **Permissions:** the app needs `CAMERA` and `RECORD_AUDIO` for image and voice input.
 
 ## License
