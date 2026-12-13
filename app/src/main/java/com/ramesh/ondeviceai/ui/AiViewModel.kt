@@ -154,7 +154,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         if (_uiState.value.engineState is EngineState.Ready) return
 
         viewModelScope.launch(Dispatchers.IO) {
-            val modelPath = ModelFiles.defaultModelPath(context)
+            val model = ModelFiles.resolve(context)
             
             // Load persistent history
             val history = ChatHistoryManager.loadMessages(context)
@@ -162,9 +162,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
 
             engine.load(
                 InferenceConfig(
-                    modelPath = modelPath,
+                    modelPath = model.path,
                     backend = ComputeBackend.GPU,
-                    visionBackend = ComputeBackend.GPU, // the app accepts photos
+                    // Only for models with a vision encoder: setting it on a text-only model breaks loading
+                    visionBackend = if (model.supportsImages) ComputeBackend.GPU else null,
                     maxTokens = 2048,
                     cacheDir = context.cacheDir.path,
                     collectStats = true, // logs timing and token rates after each answer (T07)

@@ -47,10 +47,11 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
 
         viewModelScope.launch(Dispatchers.Default) {
             try {
+                val model = ModelFiles.resolve(app)
                 val config = InferenceConfig(
-                    modelPath = ModelFiles.defaultModelPath(app),
+                    modelPath = model.path,
                     backend = backend,
-                    visionBackend = backend, // same setup as the chat, which the model expects
+                    visionBackend = if (model.supportsImages) backend else null, // same setup as the chat
                     cacheDir = app.cacheDir.path,
                 )
                 val results = BenchmarkRunner.forDevice(app).run(config)

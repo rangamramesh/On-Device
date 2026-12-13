@@ -80,18 +80,30 @@ object ModelDownloads {
                     total = spec.sizeBytes,
                     path = info.outputData.getString(KEY_PATH),
                     error = info.outputData.getString(KEY_ERROR),
+                    fileExists = isDownloaded(context, spec),
                 )
             }
         }
 
     /** Maps WorkManager's state and data to a [DownloadState]; plain values so it can be unit-tested. */
-    internal fun toDownloadState(state: String, downloaded: Long, total: Long, path: String?, error: String?): DownloadState =
+    internal fun toDownloadState(
+        state: String,
+        downloaded: Long,
+        total: Long,
+        path: String?,
+        error: String?,
+        fileExists: Boolean = true,
+    ): DownloadState =
         when (state) {
             WorkInfo.State.ENQUEUED.name, WorkInfo.State.BLOCKED.name ->
                 if (downloaded > 0) DownloadState.Running(DownloadProgress(downloaded, total)) else DownloadState.Queued
             WorkInfo.State.RUNNING.name -> DownloadState.Running(DownloadProgress(maxOf(downloaded, 0), total))
-            WorkInfo.State.SUCCEEDED.name ->
-                path?.let { DownloadState.Done(File(it)) } ?: DownloadState.Failed("Download finished without a file")
+            // A finished download whose file was deleted since (e.g. storage cleared) can be downloaded again.
+            WorkInfo.State.SUCCEEDED.name -> when {
+                !fileExists -> DownloadState.NotStarted
+                path != null -> DownloadState.Done(File(path))
+                else -> DownloadState.Failed("Download finished without a file")
+            }
             WorkInfo.State.FAILED.name -> DownloadState.Failed(error ?: "Download failed")
             WorkInfo.State.CANCELLED.name -> DownloadState.NotStarted
             else -> DownloadState.NotStarted
