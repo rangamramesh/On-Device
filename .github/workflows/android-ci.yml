@@ -40,11 +40,9 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      # Report-only for now, so existing lint issues don't block every build.
-      # Remove continue-on-error once the issues are fixed.
+      # Lint errors fail the build (warnings don't). Report is uploaded below.
       - name: Run lint
         run: ./gradlew lintDebug --stacktrace
-        continue-on-error: true
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
