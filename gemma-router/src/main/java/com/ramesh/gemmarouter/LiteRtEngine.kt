@@ -66,7 +66,7 @@ class LiteRtEngine(
 
         _state.value = EngineState.Loading
         if (!fileExists(config.modelPath)) {
-            _state.value = EngineState.Error("Model not found at: ${config.modelPath}")
+            _state.value = EngineState.Error("$MODEL_NOT_FOUND at: ${config.modelPath}")
             return
         }
 
@@ -97,6 +97,16 @@ class LiteRtEngine(
             Log.e(TAG, "Initialization failed", e)
             closeNative()
             _state.value = EngineState.Error("Engine init failed: ${e.localizedMessage}")
+        } catch (e: LinkageError) {
+            // Missing native GPU library (e.g. no OpenCL on some phones): report instead of crashing
+            Log.e(TAG, "Native library missing", e)
+            closeNative()
+            _state.value = EngineState.Error("Engine init failed (native library): ${e.localizedMessage}")
+        } catch (e: OutOfMemoryError) {
+            // Model too big for this phone: report instead of crashing
+            Log.e(TAG, "Out of memory while loading", e)
+            closeNative()
+            _state.value = EngineState.Error("Engine init failed: not enough memory for this model")
         }
     }
 
