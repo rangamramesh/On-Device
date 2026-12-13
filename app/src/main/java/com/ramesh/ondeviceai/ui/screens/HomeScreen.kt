@@ -37,7 +37,7 @@ import com.ramesh.ondeviceai.ui.theme.*
 import kotlinx.coroutines.launch
 
 @Composable
-fun HomeScreen(viewModel: AiViewModel) {
+fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}) {
     val uiState      by viewModel.uiState.collectAsState()
     val listState     = rememberLazyListState()
     val coroutineScope= rememberCoroutineScope()
@@ -83,7 +83,11 @@ fun HomeScreen(viewModel: AiViewModel) {
                         coroutineScope.launch { drawerState.close() }
                         viewModel.clearConversation(context)
                     },
-                    onClose = { coroutineScope.launch { drawerState.close() } }
+                    onClose = { coroutineScope.launch { drawerState.close() } },
+                    onOpenBenchmark = {
+                        coroutineScope.launch { drawerState.close() }
+                        onOpenBenchmark()
+                    },
                 )
             }
         }
@@ -345,7 +349,8 @@ private fun TopBar(
 private fun HistoryDrawerContent(
     messages: List<ChatMessage>,
     onNewChat: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOpenBenchmark: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -371,6 +376,17 @@ private fun HistoryDrawerContent(
             Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("New Chat", color = TextPrimary)
+        }
+
+        Button(
+            onClick = onOpenBenchmark,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = SurfaceCard),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(AppIcons.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Benchmark", color = TextPrimary)
         }
 
         HorizontalDivider(color = BorderSubtle.copy(alpha = 0.5f))
