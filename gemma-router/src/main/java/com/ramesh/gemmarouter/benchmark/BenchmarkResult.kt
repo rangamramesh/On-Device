@@ -67,6 +67,8 @@ data class DeviceInfo(
  * @property peakMemoryMb Highest memory use seen during the run, if measured.
  * @property worstThermal Hottest thermal level seen during the run.
  * @property timestampMs When the run finished (epoch milliseconds).
+ * @property promptId Which benchmark prompt was used (see [BenchmarkPrompts]).
+ * @property repeats How many measured runs the numbers are the median of.
  */
 data class BenchmarkResult(
     val modelId: String,
@@ -79,6 +81,8 @@ data class BenchmarkResult(
     val worstThermal: ThermalLevel,
     val device: DeviceInfo,
     val timestampMs: Long,
+    val promptId: String = "custom",
+    val repeats: Int = 1,
 ) {
     init {
         require(modelId.isNotBlank()) { "modelId must not be blank" }
