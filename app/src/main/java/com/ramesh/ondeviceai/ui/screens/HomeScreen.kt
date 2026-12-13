@@ -159,7 +159,7 @@ fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}) {
                     isGenerating    = uiState.isGenerating,
                     isListening     = uiState.isListening,
                     rmsLevel        = uiState.rmsLevel,
-                    engineReady     = uiState.engineState == EngineState.Ready,
+                    engineReady     = uiState.engineState == EngineState.Ready || uiState.cloudAvailable,
                     isAiSpeaking    = uiState.isAiSpeaking,
                     onStopSpeaking  = viewModel::stopSpeaking,
                     onStopGeneration = viewModel::stopGeneration,
@@ -194,6 +194,7 @@ fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}) {
             Column {
                 TopBar(
                     engineState    = uiState.engineState,
+                    cloudAvailable = uiState.cloudAvailable,
                     messageCount   = uiState.messages.size,
                     isVoiceEnabled = uiState.isVoiceEnabled,
                     onMenuClick    = { coroutineScope.launch { drawerState.open() } },
@@ -268,6 +269,7 @@ private fun VoiceVisualizer(rmsLevel: Float) {
 @Composable
 private fun TopBar(
     engineState: EngineState,
+    cloudAvailable: Boolean,
     messageCount: Int,
     isVoiceEnabled: Boolean,
     onMenuClick: () -> Unit,
@@ -306,7 +308,7 @@ private fun TopBar(
                     val dotColor = when (engineState) {
                         is EngineState.Ready   -> NeonTeal
                         is EngineState.Loading -> WarmAmber
-                        else                -> DangerRose
+                        else                -> if (cloudAvailable) WarmAmber else DangerRose
                     }
                     val dotAnim by rememberInfiniteTransition(label = "dot").animateFloat(
                         initialValue  = 0.5f,
@@ -319,7 +321,7 @@ private fun TopBar(
                         text  = when (engineState) {
                             is EngineState.Ready   -> "On-device · Offline"
                             is EngineState.Loading -> "Loading model…"
-                            else                -> "Not ready"
+                            else                -> if (cloudAvailable) "Cloud fallback · Gemini" else "Not ready"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted,

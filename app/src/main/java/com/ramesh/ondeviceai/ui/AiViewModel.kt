@@ -13,6 +13,13 @@ import com.ramesh.gemmarouter.InferenceEngine
 import com.ramesh.gemmarouter.LiteRtEngine
 import com.ramesh.gemmarouter.benchmark.AndroidThermalReader
 import com.ramesh.gemmarouter.benchmark.ResourceMonitor
+import com.ramesh.gemmarouter.Prompt
+import com.ramesh.gemmarouter.cloud.CloudProvider
+import com.ramesh.gemmarouter.cloud.accumulate
+import com.ramesh.gemmarouter.firebase.FirebaseCloudProvider
+import com.ramesh.ondeviceai.AppCheckSetup
+import android.util.Log
+import java.io.ByteArrayOutputStream
 import com.ramesh.ondeviceai.engine.AiTokenizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -43,6 +50,8 @@ data class UiState(
     val rmsLevel: Float = 0f,
     val isAiSpeaking: Boolean = false,
     val contextPressure: Float = 0f,
+    /** A cloud model is set up (Firebase config present) and answers when the on-device one can't. */
+    val cloudAvailable: Boolean = false,
 )
 
 class AiViewModel(application: Application) : AndroidViewModel(application), TextToSpeech.OnInitListener {
@@ -52,6 +61,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         monitor = ResourceMonitor(thermal = AndroidThermalReader(application)),
     )
     private val repository = AiRepository(engine)
+
+    /** Cloud fallback (T18): null unless the app was built with a google-services.json. */
+    private val cloud: CloudProvider? = runCatching {
+        AppCheckSetup.install(application)
+        FirebaseCloudProvider.ifConfigured(application)
+    }.onFailure { Log.w("AiViewModel", "Cloud fallback unavailable", it) }.getOrNull()
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var generationJob: Job? = null
@@ -64,6 +79,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         viewModelScope.launch {
             engine.state.collect { state -> _uiState.update { it.copy(engineState = state) } }
         }
+        _uiState.update { it.copy(cloudAvailable = cloud?.isAvailable() == true) }
     }
 
     fun initTts(context: Context) {
@@ -229,7 +245,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         generationJob = viewModelScope.launch(Dispatchers.IO) {
             var finalResponse = ""
             try {
-                repository.sendMessage(text, userMessage.image)
+                answerFlow(text, userMessage.image)
                     .collect { response ->
                         finalResponse = response
                         // Show the answer as it grows; keep the streaming cursor until it ends
@@ -256,6 +272,20 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
             }
         }
     }
+
+    /**
+     * On-device when the model is loaded; otherwise the cloud model, if one is set up.
+     * T19 replaces this with GemmaRouter's full fallback rules.
+     */
+    private fun answerFlow(text: String, image: Bitmap?): Flow<String> {
+        val cloud = cloud
+        if (engine.state.value is EngineState.Ready || cloud == null) return repository.sendMessage(text, image)
+        val images = image?.let { listOf(it.toJpeg()) } ?: emptyList()
+        return cloud.generate(Prompt(text.ifBlank { "Describe this image." }, images)).accumulate()
+    }
+
+    private fun Bitmap.toJpeg(): ByteArray =
+        ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
 
     private fun updateMessage(id: String, change: (ChatMessage) -> ChatMessage) {
         _uiState.update { s -> s.copy(messages = s.messages.map { if (it.id == id) change(it) else it }) }

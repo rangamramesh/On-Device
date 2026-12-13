@@ -15,3 +15,6 @@ local.properties
 *.litertlm
 *.task
 *.tflite
+
+# Firebase config: keep it local (the cloud fallback is optional)
+app/google-services.json
