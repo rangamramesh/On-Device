@@ -39,15 +39,18 @@ object ModelDownloads {
     fun isDownloaded(context: Context, spec: ModelSpec): Boolean = ModelDownloader().isDownloaded(modelsDir(context), spec)
 
     /**
-     * Starts (or keeps) the download of [spec].
+     * Starts (or keeps) the download of [spec]. The user's Hugging Face token is read from
+     * encrypted storage by the worker, so it is never written into WorkManager's database.
      *
      * @param wifiOnly Wait for an unmetered network, so big models don't use mobile data.
-     * @param authToken Hugging Face token for gated models. Note: WorkManager stores it in the
-     *   app's private database until the work finishes.
+     * @throws IllegalStateException if [spec] needs a licence the user hasn't accepted yet.
      */
-    fun enqueue(context: Context, spec: ModelSpec, wifiOnly: Boolean = true, authToken: String? = null) {
+    fun enqueue(context: Context, spec: ModelSpec, wifiOnly: Boolean = true) {
+        check(LicenseAcceptance.forDevice(context).isAccepted(spec)) {
+            "Accept the ${spec.license} for ${spec.displayName} before downloading it."
+        }
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-            .setInputData(workDataOf(KEY_MODEL_ID to spec.id, KEY_TOKEN to authToken))
+            .setInputData(workDataOf(KEY_MODEL_ID to spec.id))
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
@@ -98,7 +101,6 @@ object ModelDownloads {
 
     internal const val TAG = "gemma-router-download"
     internal const val KEY_MODEL_ID = "modelId"
-    internal const val KEY_TOKEN = "token"
     internal const val KEY_DOWNLOADED = "downloaded"
     internal const val KEY_PATH = "path"
     internal const val KEY_ERROR = "error"
@@ -115,7 +117,7 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
             val file = ModelDownloader().download(
                 spec = spec,
                 modelsDir = ModelDownloads.modelsDir(applicationContext),
-                authToken = inputData.getString(ModelDownloads.KEY_TOKEN),
+                authToken = HuggingFaceTokens.forDevice(applicationContext).get(),
             ) { progress -> setProgressAsync(workDataOf(ModelDownloads.KEY_DOWNLOADED to progress.downloadedBytes)) }
             Result.success(workDataOf(ModelDownloads.KEY_PATH to file.absolutePath))
         } catch (e: DownloadException) {
