@@ -40,6 +40,11 @@ jobs:
           python3 -m unittest discover -s tools -v
           python3 tools/build_results.py
 
+      # Generate google-services.json if GOOGLE_SERVICES_JSON secret is set
+      - name: Add google-services.json
+        if: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
+        run: echo "${{ secrets.GOOGLE_SERVICES_JSON }}" > app/google-services.json
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
