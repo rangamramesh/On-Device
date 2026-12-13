@@ -13,13 +13,12 @@ import com.ramesh.gemmarouter.InferenceEngine
 import com.ramesh.gemmarouter.LiteRtEngine
 import com.ramesh.gemmarouter.benchmark.AndroidThermalReader
 import com.ramesh.gemmarouter.benchmark.ResourceMonitor
-import com.ramesh.gemmarouter.Prompt
 import com.ramesh.gemmarouter.cloud.CloudProvider
-import com.ramesh.gemmarouter.cloud.accumulate
+import com.ramesh.gemmarouter.router.AndroidAvailableMemory
+import com.ramesh.gemmarouter.router.GemmaRouter
 import com.ramesh.gemmarouter.firebase.FirebaseCloudProvider
 import com.ramesh.ondeviceai.AppCheckSetup
 import android.util.Log
-import java.io.ByteArrayOutputStream
 import com.ramesh.ondeviceai.engine.AiTokenizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -60,13 +59,24 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         // Sample memory and heat during each answer; shown in the "Generation stats" log line
         monitor = ResourceMonitor(thermal = AndroidThermalReader(application)),
     )
-    private val repository = AiRepository(engine)
-
     /** Cloud fallback (T18): null unless the app was built with a google-services.json. */
     private val cloud: CloudProvider? = runCatching {
         AppCheckSetup.install(application)
         FirebaseCloudProvider.ifConfigured(application)
     }.onFailure { Log.w("AiViewModel", "Cloud fallback unavailable", it) }.getOrNull()
+
+    /** Set once the model file is resolved; until then the router treats it as missing. */
+    @Volatile private var modelFileExists = false
+
+    /** On-device when it can, else cloud: no model, low memory, heat, timeout or engine error (T19). */
+    private val router = GemmaRouter(
+        engine = engine,
+        cloud = cloud,
+        memory = AndroidAvailableMemory(application),
+        thermal = AndroidThermalReader(application),
+        isModelDownloaded = { modelFileExists },
+    )
+    private val repository = AiRepository(engine, router)
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var generationJob: Job? = null
@@ -171,6 +181,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
 
         viewModelScope.launch(Dispatchers.IO) {
             val model = ModelFiles.resolve(context)
+            modelFileExists = File(model.path).exists()
             
             // Load persistent history
             val history = ChatHistoryManager.loadMessages(context)
@@ -245,8 +256,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         generationJob = viewModelScope.launch(Dispatchers.IO) {
             var finalResponse = ""
             try {
-                answerFlow(text, userMessage.image)
-                    .collect { response ->
+                repository.sendRouted(text, userMessage.image)
+                    .collect { chunk ->
+                        val response = chunk.text
                         finalResponse = response
                         // Show the answer as it grows; keep the streaming cursor until it ends
                         updateMessage(placeholderId) { it.copy(text = response, isStreaming = true) }
@@ -272,20 +284,6 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
             }
         }
     }
-
-    /**
-     * On-device when the model is loaded; otherwise the cloud model, if one is set up.
-     * T19 replaces this with GemmaRouter's full fallback rules.
-     */
-    private fun answerFlow(text: String, image: Bitmap?): Flow<String> {
-        val cloud = cloud
-        if (engine.state.value is EngineState.Ready || cloud == null) return repository.sendMessage(text, image)
-        val images = image?.let { listOf(it.toJpeg()) } ?: emptyList()
-        return cloud.generate(Prompt(text.ifBlank { "Describe this image." }, images)).accumulate()
-    }
-
-    private fun Bitmap.toJpeg(): ByteArray =
-        ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
 
     private fun updateMessage(id: String, change: (ChatMessage) -> ChatMessage) {
         _uiState.update { s -> s.copy(messages = s.messages.map { if (it.id == id) change(it) else it }) }
