@@ -1,13 +1,12 @@
 package com.ramesh.gemmarouter.benchmark
 
-import android.app.ActivityManager
 import android.content.Context
-import android.os.Build
 import com.ramesh.gemmarouter.EngineState
 import com.ramesh.gemmarouter.InferenceConfig
 import com.ramesh.gemmarouter.InferenceEngine
 import com.ramesh.gemmarouter.LiteRtEngine
 import com.ramesh.gemmarouter.Prompt
+import com.ramesh.gemmarouter.device.DeviceProfiler
 import kotlinx.coroutines.flow.collect
 
 /** Fixed prompts, so results from different phones are comparable. */
@@ -144,17 +143,6 @@ class BenchmarkRunner(
         }
 
         /** Reads the phone's model, SoC, Android version, RAM and ABI. */
-        fun readDeviceInfo(context: Context): DeviceInfo {
-            val memoryInfo = ActivityManager.MemoryInfo()
-            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.getMemoryInfo(memoryInfo)
-            return DeviceInfo(
-                manufacturer = Build.MANUFACTURER,
-                model = Build.MODEL,
-                socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null,
-                androidSdk = Build.VERSION.SDK_INT,
-                totalRamMb = memoryInfo.totalMem / (1024 * 1024),
-                abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown",
-            )
-        }
+        fun readDeviceInfo(context: Context): DeviceInfo = DeviceProfiler.read(context).info
     }
 }

@@ -9,6 +9,7 @@ import com.ramesh.gemmarouter.InferenceConfig
 import com.ramesh.gemmarouter.benchmark.BenchmarkJson
 import com.ramesh.gemmarouter.benchmark.BenchmarkResult
 import com.ramesh.gemmarouter.benchmark.BenchmarkRunner
+import com.ramesh.gemmarouter.device.DeviceProfiler
 import com.ramesh.ondeviceai.data.ModelFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,11 +25,14 @@ data class BenchmarkUiState(
     val status: String = "Runs 3 prompts: 1 warm-up and 3 measured runs each. Takes a few minutes.",
     val results: List<BenchmarkResult> = emptyList(),
     val savedFile: String? = null,
+    val deviceSummary: String = "",
 )
 
 class BenchmarkViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _uiState = MutableStateFlow(BenchmarkUiState())
+    private val _uiState = MutableStateFlow(
+        BenchmarkUiState(deviceSummary = runCatching { DeviceProfiler.read(application).summary() }.getOrDefault(""))
+    )
     val uiState: StateFlow<BenchmarkUiState> = _uiState.asStateFlow()
 
     fun setBackend(backend: ComputeBackend) {
