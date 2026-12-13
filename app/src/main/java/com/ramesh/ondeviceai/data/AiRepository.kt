@@ -1,31 +1,32 @@
 package com.ramesh.ondeviceai.data
 
 import android.graphics.Bitmap
-import com.ramesh.gemmarouter.GemmaEngine
+import com.ramesh.gemmarouter.InferenceEngine
+import com.ramesh.gemmarouter.Prompt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.Content
 import java.io.ByteArrayOutputStream
 
-class AiRepository {
+class AiRepository(private val engine: InferenceEngine) {
 
     private var isPersonaInitialized = false
 
-    fun resetPersona() {
+    /** Starts a fresh chat: the model forgets earlier turns and gets the persona again. */
+    fun resetConversation() {
         isPersonaInitialized = false
+        engine.resetConversation()
     }
 
     /**
-     * Sends a message to the LLM and returns a Flow of response chunks.
+     * Sends a message to the model and emits the answer so far after each new chunk.
      */
     fun sendMessage(
         text: String,
         image: Bitmap? = null,
-    ): Flow<String> = flow {
-        val conversation = GemmaEngine.getConversation()
+    ): Flow<String> = sendMessage(text, image?.toJpegBytes())
 
-        // Inject System Persona if this is the first message or a reset
+    internal fun sendMessage(text: String, imageBytes: ByteArray?): Flow<String> = flow {
+        // Inject the system persona on the first message after a reset
         val promptText = if (!isPersonaInitialized) {
             isPersonaInitialized = true
             "${SystemPersona.REQUIREMENTS}\n\nUser: $text"
@@ -33,34 +34,22 @@ class AiRepository {
             text
         }
 
-        // Formulate the prompt with GenUI instructions to ensure options are always clickable
-        val finalPrompt = "$promptText\n\n(UI Instruction: If you provide multiple choices or categories, wrap each choice in square brackets like [Option Name] so the user can select them.)"
+        // Ask for choices in [brackets] so the UI can turn them into buttons
+        val finalPrompt = "$promptText\n\n(UI Instruction: If you provide multiple choices or categories, " +
+            "wrap each choice in square brackets like [Option Name] so the user can select them.)"
 
-        val contents = if (image != null) {
-            val stream = ByteArrayOutputStream()
-            image.compress(Bitmap.CompressFormat.JPEG, 90, stream)
-            val byteArray = stream.toByteArray()
-            // For vision-text models, image typically comes first
-            Contents.of(Content.ImageBytes(byteArray), Content.Text(finalPrompt))
-        } else {
-            Contents.of(finalPrompt)
-        }
+        val prompt = Prompt(text = finalPrompt, images = listOfNotNull(imageBytes))
 
-        var fullResponse = ""
-        try {
-            // In LiteRT-LM 0.10.x, sendMessageAsync returns a Flow<Message>
-            conversation.sendMessageAsync(contents, emptyMap()).collect { message ->
-                val chunk = message.contents.contents
-                    .filterIsInstance<Content.Text>()
-                    .joinToString("") { it.text }
-                
-                if (chunk.isNotEmpty()) {
-                    fullResponse += chunk
-                    emit(fullResponse)
-                }
-            }
-        } catch (e: Exception) {
-            throw e
+        val fullResponse = StringBuilder()
+        engine.generate(prompt).collect { chunk ->
+            fullResponse.append(chunk)
+            emit(fullResponse.toString())
         }
     }
+
+    private fun Bitmap.toJpegBytes(): ByteArray =
+        ByteArrayOutputStream().use { stream ->
+            compress(Bitmap.CompressFormat.JPEG, 90, stream)
+            stream.toByteArray()
+        }
 }
