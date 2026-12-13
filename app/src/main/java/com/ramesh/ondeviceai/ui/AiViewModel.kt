@@ -213,44 +213,38 @@ class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
         }
 
         generationJob = viewModelScope.launch(Dispatchers.IO) {
+            var finalResponse = ""
             try {
                 repository.sendMessage(text, userMessage.image)
                     .collect { response ->
-                        val updatedMessages = _uiState.value.messages.map { msg ->
-                            if (msg.id == placeholderId)
-                                msg.copy(text = response, isStreaming = false)
-                            else msg
-                        }
-                        
-                        _uiState.update { s -> s.copy(messages = updatedMessages) }
-                        
-                        // Save history on completion
-                        ChatHistoryManager.saveMessages(context, updatedMessages.filter { !it.isStreaming })
-                        
-                        // Handle Voice Response
-                        if (_uiState.value.isVoiceEnabled) {
-                            val voiceText = response.replace(Regex("\\[(.*?)\\]"), "").trim()
-                            val params = Bundle()
-                            params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "ai_msg")
-                            tts?.speak(voiceText, TextToSpeech.QUEUE_FLUSH, params, "ai_msg")
-                        }
+                        finalResponse = response
+                        // Show the answer as it grows; keep the streaming cursor until it ends
+                        updateMessage(placeholderId) { it.copy(text = response, isStreaming = true) }
                     }
-                _uiState.update { it.copy(isGenerating = false) }
-            } catch (e: Exception) {
-                if (e !is kotlinx.coroutines.CancellationException) {
-                    _uiState.update { s ->
-                        s.copy(
-                            messages = s.messages.map { msg ->
-                                if (msg.id == placeholderId)
-                                    msg.copy(text = "⚠ ${e.localizedMessage}", isStreaming = false)
-                                else msg
-                            },
-                            isGenerating = false,
-                        )
-                    }
+
+                // The answer is complete: save once and speak once
+                updateMessage(placeholderId) { it.copy(isStreaming = false) }
+                ChatHistoryManager.saveMessages(context, _uiState.value.messages.filter { !it.isStreaming })
+
+                if (_uiState.value.isVoiceEnabled && finalResponse.isNotBlank()) {
+                    val params = Bundle()
+                    params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "ai_msg")
+                    tts?.speak(speakableText(finalResponse), TextToSpeech.QUEUE_FLUSH, params, "ai_msg")
                 }
+                _uiState.update { it.copy(isGenerating = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Stopped by the user: keep what arrived so far and remove the cursor
+                updateMessage(placeholderId) { it.copy(isStreaming = false) }
+                throw e
+            } catch (e: Exception) {
+                updateMessage(placeholderId) { it.copy(text = "⚠ ${e.localizedMessage}", isStreaming = false) }
+                _uiState.update { it.copy(isGenerating = false) }
             }
         }
+    }
+
+    private fun updateMessage(id: String, change: (ChatMessage) -> ChatMessage) {
+        _uiState.update { s -> s.copy(messages = s.messages.map { if (it.id == id) change(it) else it }) }
     }
 
     fun clearConversation(context: Context) {
@@ -269,3 +263,7 @@ class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
         engine.close()
     }
 }
+
+/** Text for text-to-speech: drops the [Option] buttons, which shouldn't be read aloud. */
+internal fun speakableText(response: String): String =
+    response.replace(Regex("\\[(.*?)\\]"), "").trim()
