@@ -1,5 +1,6 @@
 package com.ramesh.gemmarouter
 
+import com.ramesh.gemmarouter.benchmark.GenerationStats
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,8 @@ class FakeInferenceEngine(
         prompts += prompt
         return reply.asFlow()
     }
+
+    override fun lastStats(): GenerationStats? = null
 
     override fun resetConversation() {
         resets++

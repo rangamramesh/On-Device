@@ -1,5 +1,6 @@
 package com.ramesh.gemmarouter
 
+import com.ramesh.gemmarouter.benchmark.GenerationStats
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -34,6 +35,12 @@ interface InferenceEngine : AutoCloseable {
      *   or [prompt] has images but the engine was loaded without a vision backend.
      */
     fun generate(prompt: Prompt): Flow<String>
+
+    /**
+     * Timing of the last completed answer, or null before the first one.
+     * Exact token counts need [InferenceConfig.collectStats].
+     */
+    fun lastStats(): GenerationStats?
 
     /** Forgets the conversation so far. The model stays loaded. */
     fun resetConversation()

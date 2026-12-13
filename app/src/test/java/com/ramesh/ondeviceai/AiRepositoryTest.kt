@@ -4,6 +4,7 @@ import com.ramesh.gemmarouter.EngineState
 import com.ramesh.gemmarouter.InferenceConfig
 import com.ramesh.gemmarouter.InferenceEngine
 import com.ramesh.gemmarouter.Prompt
+import com.ramesh.gemmarouter.benchmark.GenerationStats
 import com.ramesh.ondeviceai.data.AiRepository
 import com.ramesh.ondeviceai.data.SystemPersona
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,7 @@ class AiRepositoryTest {
             prompts += prompt
             return listOf("Hel", "lo").asFlow()
         }
+        override fun lastStats(): GenerationStats? = null
         override fun resetConversation() { resets++ }
         override fun close() = Unit
     }

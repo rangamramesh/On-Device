@@ -2,13 +2,20 @@ package com.ramesh.gemmarouter
 
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.BenchmarkInfo
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.ramesh.gemmarouter.benchmark.GenerationStats
+import com.ramesh.gemmarouter.benchmark.GenerationTimer
+import com.ramesh.gemmarouter.benchmark.StatsSource
+import com.ramesh.gemmarouter.benchmark.TokenPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +50,9 @@ class LiteRtEngine(
     private var conversation: Conversation? = null
     private var config: InferenceConfig? = null
 
+    @Volatile
+    private var lastStats: GenerationStats? = null
+
     override suspend fun load(config: InferenceConfig) {
         loadMutex.withLock { loadLocked(config) }
     }
@@ -58,7 +68,7 @@ class LiteRtEngine(
 
         try {
             withContext(ioDispatcher) {
-                val newEngine = Engine(config.toEngineConfig())
+                val newEngine = createEngine(config)
                 Log.d(TAG, "Initializing native engine (backend=${config.backend}, vision=${config.visionBackend})")
                 val newConversation = try {
                     newEngine.initialize()
@@ -95,11 +105,42 @@ class LiteRtEngine(
             "This prompt has images, but the engine was loaded without a visionBackend."
         }
 
+        val timer = GenerationTimer().apply { start() }
         activeConversation.sendMessageAsync(prompt.toContents()).collect { message ->
             val chunk = message.contents.contents
                 .filterIsInstance<Content.Text>()
                 .joinToString("") { it.text }
-            if (chunk.isNotEmpty()) emit(chunk)
+            if (chunk.isNotEmpty()) {
+                timer.onChunk()
+                emit(chunk)
+            }
+        }
+
+        val stats = (if (activeConfig.collectStats) nativeStats(activeConversation, timer) else null) ?: timer.stats()
+        lastStats = stats
+        stats?.let { Log.i(TAG, "Generation stats: ${it.summary()}") }
+    }
+
+    override fun lastStats(): GenerationStats? = lastStats
+
+    @OptIn(ExperimentalApi::class)
+    private fun nativeStats(conversation: Conversation, timer: GenerationTimer): GenerationStats? =
+        try {
+            conversation.getBenchmarkInfo().toGenerationStats(totalMs = timer.stats()?.totalMs)
+        } catch (e: Exception) {
+            Log.w(TAG, "Native stats unavailable, using clock timings", e)
+            null
+        }
+
+    /** ExperimentalFlags is global and read when an Engine is created, so set it just for this one. */
+    @OptIn(ExperimentalApi::class)
+    private fun createEngine(config: InferenceConfig): Engine = synchronized(ExperimentalFlags) {
+        val previous = ExperimentalFlags.enableBenchmark
+        ExperimentalFlags.enableBenchmark = config.collectStats
+        try {
+            Engine(config.toEngineConfig())
+        } finally {
+            ExperimentalFlags.enableBenchmark = previous
         }
     }
 
@@ -124,6 +165,7 @@ class LiteRtEngine(
         conversation = null
         engine = null
         config = null
+        lastStats = null
     }
 
     private companion object {
@@ -163,3 +205,41 @@ internal fun Prompt.toContents(): Contents =
     } else {
         Contents.of(images.map { Content.ImageBytes(it) } + Content.Text(text))
     }
+
+/** Maps LiteRT-LM's benchmark numbers to [GenerationStats]. */
+internal fun BenchmarkInfo.toGenerationStats(totalMs: Double?): GenerationStats =
+    nativeGenerationStats(
+        initSeconds = initTimeInSecond,
+        timeToFirstTokenSeconds = timeToFirstTokenInSecond,
+        prefillTokens = lastPrefillTokenCount,
+        prefillTokensPerSecond = lastPrefillTokensPerSecond,
+        decodeTokens = lastDecodeTokenCount,
+        decodeTokensPerSecond = lastDecodeTokensPerSecond,
+        totalMs = totalMs,
+    )
+
+/**
+ * Builds [GenerationStats] from a runtime's numbers (seconds and rates).
+ * Kept free of LiteRT-LM types so it can be unit-tested on any JVM.
+ */
+internal fun nativeGenerationStats(
+    initSeconds: Double,
+    timeToFirstTokenSeconds: Double,
+    prefillTokens: Int,
+    prefillTokensPerSecond: Double,
+    decodeTokens: Int,
+    decodeTokensPerSecond: Double,
+    totalMs: Double?,
+): GenerationStats {
+    val prefill = TokenPhase.fromRate(prefillTokens, prefillTokensPerSecond)
+    val decode = TokenPhase.fromRate(decodeTokens, decodeTokensPerSecond)
+    val ttftMs = timeToFirstTokenSeconds * 1000.0
+    return GenerationStats(
+        source = StatsSource.NATIVE,
+        initMs = initSeconds * 1000.0,
+        timeToFirstTokenMs = ttftMs,
+        totalMs = totalMs ?: (ttftMs + decode.durationMs),
+        prefill = prefill,
+        decode = decode,
+    )
+}
