@@ -3,6 +3,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The cloud fallback needs a Firebase project. Drop its google-services.json into app/ to turn it on;
+// without the file the app builds and runs on-device only (see docs/cloud-fallback.md).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.ramesh.ondeviceai"
     compileSdk = 36
@@ -53,6 +59,10 @@ dependencies {
 
     // On-device inference library (wraps LiteRT-LM)
     implementation(project(":gemma-router"))
+    implementation(project(":gemma-router-firebase")) // optional cloud fallback (T18)
+    implementation(platform(libs.firebase.bom))
+    debugImplementation(libs.firebase.appcheck)
+    debugImplementation(libs.firebase.appcheck.debug) // App Check debug tokens for local testing
 
     // CameraX
     implementation(libs.androidx.camera.camera2)
