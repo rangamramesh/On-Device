@@ -1,279 +1,200 @@
 package com.ramesh.ondeviceai.ui.components
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import com.ramesh.ondeviceai.data.*
-import com.ramesh.ondeviceai.ui.theme.*
+import androidx.compose.ui.unit.dp
+import com.ramesh.gemmarouter.router.AnswerSource
+import com.ramesh.ondeviceai.data.ChatMessage
+import com.ramesh.ondeviceai.data.Role
+import com.ramesh.ondeviceai.data.answerBadge
+import com.ramesh.ondeviceai.ui.theme.AppIcons
 
+/**
+ * One chat message (Figma component "Message").
+ * User: primary-container bubble on the right. Assistant: surface-container-high bubble with the
+ * source badge above and read-aloud / regenerate / share actions below once the answer is complete.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatBubble(
+fun MessageBubble(
     message: ChatMessage,
     onOptionClick: (String) -> Unit = {},
-    onLongPress: () -> Unit = {}
+    onLongPress: () -> Unit = {},
+    onSpeak: (() -> Unit)? = null,
+    onRegenerate: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val isUser = message.role == Role.USER
-
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(
+        topStart = 20.dp, topEnd = 20.dp,
+        bottomStart = if (isUser) 20.dp else 4.dp, bottomEnd = if (isUser) 4.dp else 20.dp,
+    )
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Role label, plus where a model answer came from (T21)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(
-                start  = if (isUser) 0.dp else 12.dp,
-                end    = if (isUser) 12.dp else 0.dp,
-                bottom = 3.dp,
-            ),
-        ) {
-            Text(
-                text  = if (isUser) "You" else "Gemma",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isUser) WarmAmber.copy(alpha = 0.7f) else ArcaneLight.copy(alpha = 0.7f),
-            )
-            if (!isUser) {
-                answerBadge(message.source, message.fallbackReason)?.let { badge ->
-                    SourceBadge(badge, isCloud = message.source == com.ramesh.gemmarouter.router.AnswerSource.CLOUD)
+        if (!isUser) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Gemma", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                answerBadge(message.source, message.fallbackReason)?.let {
+                    SourceBadge(it, isCloud = message.source == AnswerSource.CLOUD)
                 }
             }
         }
-
-        // Bubble
-        Box(
+        Surface(
+            shape = shape,
+            color = if (isUser) colors.primaryContainer else colors.surfaceContainerHigh,
+            contentColor = if (isUser) colors.onPrimaryContainer else colors.onSurface,
             modifier = Modifier
                 .widthIn(max = 320.dp)
-                .clip(
-                    RoundedCornerShape(
-                        topStart    = if (isUser) 18.dp else 4.dp,
-                        topEnd      = if (isUser) 4.dp else 18.dp,
-                        bottomStart = 18.dp,
-                        bottomEnd   = 18.dp,
-                    )
-                )
-                .background(
-                    if (isUser)
-                        Brush.linearGradient(listOf(ArcaneDim, ArcaneViolet.copy(alpha = 0.6f)))
-                    else
-                        Brush.linearGradient(listOf(SurfaceCard, SurfaceRaised))
-                )
-                .border(
-                    width  = 0.5.dp,
-                    brush  = Brush.linearGradient(
-                        if (isUser) listOf(ArcaneViolet, ArcaneLight.copy(alpha = 0.3f))
-                        else        listOf(BorderGlow.copy(alpha = 0.4f), BorderSubtle)
-                    ),
-                    shape = RoundedCornerShape(
-                        topStart    = if (isUser) 18.dp else 4.dp,
-                        topEnd      = if (isUser) 4.dp else 18.dp,
-                        bottomStart = 18.dp,
-                        bottomEnd   = 18.dp,
-                    )
-                )
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onLongPress = { onLongPress() }
-                    )
-                }
-                .padding(12.dp)
+                .clip(shape)
+                .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = "Copy message"),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Attached image thumbnail
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 message.image?.let { bmp ->
                     Image(
-                        bitmap       = bmp.asImageBitmap(),
+                        bitmap = bmp.asImageBitmap(),
                         contentDescription = "Attached image",
                         contentScale = ContentScale.Crop,
-                        modifier     = Modifier
-                            .fillMaxWidth()
-                            .height(160.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier.fillMaxWidth().height(160.dp).clip(MaterialTheme.shapes.medium),
                     )
                 }
-
-                // Message text with Markdown support
-                if (message.text.isNotEmpty()) {
-                    val (plainText, options) = parseOptions(message.text)
-                    
-                    Text(
-                        text  = parseMarkdown(plainText),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary,
-                    )
-
-                    // Render interactive options if present
-                    if (options.isNotEmpty() && !isUser) {
-                        FlowRow(
-                            modifier = Modifier.padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            options.forEach { option ->
-                                SuggestionChip(
-                                    onClick = { onOptionClick(option) },
-                                    label = { Text(option, style = MaterialTheme.typography.labelSmall) },
-                                    colors = SuggestionChipDefaults.suggestionChipColors(
-                                        containerColor = ArcaneViolet.copy(alpha = 0.1f),
-                                        labelColor = ArcaneLight
-                                    ),
-                                    border = BorderStroke(0.5.dp, ArcaneViolet.copy(alpha = 0.3f))
-                                )
-                            }
-                        }
+                val (plain, options) = parseOptions(message.text)
+                if (plain.isNotEmpty()) {
+                    Text(parseMarkdown(plain, colors), style = MaterialTheme.typography.bodyLarge)
+                }
+                if (message.isStreaming) StreamingCursor()
+                if (options.isNotEmpty() && !isUser && !message.isStreaming) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        options.forEach { option -> SuggestionChip(onClick = { onOptionClick(option) }, label = { Text(option) }) }
                     }
                 }
-
-                // Streaming cursor
-                if (message.isStreaming) {
-                    StreamingCursor()
-                }
+            }
+        }
+        if (!isUser && !message.isStreaming && message.text.isNotEmpty()) {
+            Row {
+                onSpeak?.let { IconButton(onClick = it) { Icon(AppIcons.VolumeUp, "Read aloud", tint = colors.onSurfaceVariant) } }
+                onRegenerate?.let { IconButton(onClick = it) { Icon(AppIcons.RestartAlt, "Regenerate", tint = colors.onSurfaceVariant) } }
+                onShare?.let { IconButton(onClick = it) { Icon(AppIcons.Share, "Share", tint = colors.onSurfaceVariant) } }
             }
         }
     }
 }
 
-/** Small pill: teal for on-device, amber for cloud. */
+/**
+ * Where an answer came from (Figma "Source Badge"): teal on-device, amber cloud.
+ * Icon + text, so the meaning never depends on colour alone.
+ */
 @Composable
-private fun SourceBadge(text: String, isCloud: Boolean) {
-    val color = if (isCloud) WarmAmber else NeonTeal
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.12f))
-            .border(0.5.dp, color.copy(alpha = 0.4f), RoundedCornerShape(50))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
+fun SourceBadge(text: String, isCloud: Boolean, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val bg = if (isCloud) colors.tertiaryContainer else colors.secondaryContainer
+    val fg = if (isCloud) colors.onTertiaryContainer else colors.onSecondaryContainer
+    Row(
+        modifier = modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 8.dp, vertical = 2.dp)
+            .semantics { contentDescription = "Answer source: $text" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(if (isCloud) AppIcons.Cloud else AppIcons.PhoneAndroid, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
+        Text(text, style = MaterialTheme.typography.labelSmall, color = fg)
+    }
 }
 
-/**
- * Extracts options formatted as [Option Text] from the string.
- * Returns the cleaned text and the list of options.
- */
+/** Extracts options formatted as [Option Text]; returns the cleaned text and the options. */
 fun parseOptions(text: String): Pair<String, List<String>> {
     val optionRegex = Regex("\\[(.*?)\\]")
     val options = optionRegex.findAll(text).map { it.groupValues[1] }.toList()
-    val cleanedText = text.replace(optionRegex, "").trim()
-    return Pair(cleanedText, options)
+    return text.replace(optionRegex, "").trim() to options
 }
 
-/**
- * Simple Markdown parser for Bold (**text**) and Bullets (* text).
- */
-fun parseMarkdown(text: String): AnnotatedString {
-    return buildAnnotatedString {
-        val lines = text.split("\n")
-        var inCodeBlock = false
-
-        lines.forEachIndexed { index, line ->
-            val trimmedLine = line.trim()
-
-            when {
-                // Code Blocks
-                trimmedLine.startsWith("```") -> {
-                    inCodeBlock = !inCodeBlock
-                    return@forEachIndexed
-                }
-                
-                inCodeBlock -> {
-                    withStyle(style = SpanStyle(
-                        fontFamily = FontFamily.Monospace,
-                        background = Obsidian,
-                        color = NeonTeal
-                    )) {
-                        append(line)
-                    }
-                }
-
-                // Bullets
-                trimmedLine.startsWith("* ") || trimmedLine.startsWith("- ") -> {
-                    append("  •  ")
-                    appendBoldSegments(line.substring(line.indexOf("*") + 2))
-                }
-
-                // Inline code `code`
-                trimmedLine.contains("`") -> {
-                    appendInlineCodeSegments(line)
-                }
-
-                else -> {
-                    appendBoldSegments(line)
-                }
-            }
-            if (index < lines.size - 1) append("\n")
+/** Simple Markdown: **bold**, bullets, `inline code` and ``` blocks, coloured from the theme. */
+fun parseMarkdown(text: String, colors: ColorScheme): AnnotatedString = buildAnnotatedString {
+    val code = SpanStyle(fontFamily = FontFamily.Monospace, background = colors.surfaceContainerHighest, color = colors.secondary)
+    val lines = text.split("\n")
+    var inCodeBlock = false
+    lines.forEachIndexed { index, line ->
+        val trimmed = line.trim()
+        when {
+            trimmed.startsWith("```") -> { inCodeBlock = !inCodeBlock; return@forEachIndexed }
+            inCodeBlock -> withStyle(code) { append(line) }
+            trimmed.startsWith("* ") || trimmed.startsWith("- ") -> { append("  •  "); appendBold(trimmed.substring(2)) }
+            trimmed.contains("`") -> appendInlineCode(line, code)
+            else -> appendBold(line)
         }
+        if (index < lines.size - 1) append("\n")
     }
 }
 
-private fun AnnotatedString.Builder.appendBoldSegments(text: String) {
-    val boldRegex = Regex("\\*\\*(.*?)\\*\\*")
-    var currentPos = 0
-    boldRegex.findAll(text).forEach { match ->
-        append(text.substring(currentPos, match.range.first))
-        withStyle(style = SpanStyle(fontWeight = FontWeight.Bold, color = ArcaneLight)) {
-            append(match.groupValues[1])
-        }
-        currentPos = match.range.last + 1
+private fun AnnotatedString.Builder.appendBold(text: String) {
+    var pos = 0
+    Regex("\\*\\*(.*?)\\*\\*").findAll(text).forEach { m ->
+        append(text.substring(pos, m.range.first))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(m.groupValues[1]) }
+        pos = m.range.last + 1
     }
-    append(text.substring(currentPos))
+    append(text.substring(pos))
 }
 
-private fun AnnotatedString.Builder.appendInlineCodeSegments(text: String) {
-    val codeRegex = Regex("`(.*?)`")
-    var currentPos = 0
-    codeRegex.findAll(text).forEach { match ->
-        appendBoldSegments(text.substring(currentPos, match.range.first))
-        withStyle(style = SpanStyle(
-            fontFamily = FontFamily.Monospace,
-            background = SurfaceCard,
-            color = NeonTeal
-        )) {
-            append(match.groupValues[1])
-        }
-        currentPos = match.range.last + 1
+private fun AnnotatedString.Builder.appendInlineCode(text: String, code: SpanStyle) {
+    var pos = 0
+    Regex("`(.*?)`").findAll(text).forEach { m ->
+        appendBold(text.substring(pos, m.range.first))
+        withStyle(code) { append(m.groupValues[1]) }
+        pos = m.range.last + 1
     }
-    appendBoldSegments(text.substring(currentPos))
+    appendBold(text.substring(pos))
 }
 
 @Composable
 fun StreamingCursor() {
     val alpha by rememberInfiniteTransition(label = "cursor").animateFloat(
-        initialValue    = 1f,
-        targetValue     = 0f,
-        animationSpec   = infiniteRepeatable(
-            animation  = tween(500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "blink"
+        initialValue = 1f, targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Reverse), label = "blink",
     )
-    Box(
-        modifier = Modifier
-            .size(width = 8.dp, height = 14.dp)
-            .background(ArcaneViolet.copy(alpha = alpha), RoundedCornerShape(2.dp))
-    )
+    Box(Modifier.size(width = 8.dp, height = 16.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha), RoundedCornerShape(2.dp)))
 }

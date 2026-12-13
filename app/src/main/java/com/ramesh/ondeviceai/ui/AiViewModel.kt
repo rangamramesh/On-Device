@@ -55,6 +55,10 @@ data class UiState(
     val cloudAvailable: Boolean = false,
     /** Phone first, phone only, or cloud first (T20); saved across launches. */
     val routingPolicy: RoutingPolicy = RoutingPolicy.PREFER_ON_DEVICE,
+    /** Name of the model being loaded or in use, e.g. "Gemma 3 1B"; empty until resolved. */
+    val modelLabel: String = "",
+    /** Backend the model loaded on ("GPU" / "CPU"); empty until loaded. */
+    val backendLabel: String = "",
 ) {
     /** The cloud can be used for the next answer. */
     val cloudUsable: Boolean get() = cloudAvailable && routingPolicy != RoutingPolicy.ON_DEVICE_ONLY
@@ -190,6 +194,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         viewModelScope.launch(Dispatchers.IO) {
             val model = ModelFiles.resolve(context)
             modelFileExists = File(model.path).exists()
+            _uiState.update { it.copy(modelLabel = modelDisplayName(model.name), backendLabel = "") }
             
             // Load persistent history
             val history = ChatHistoryManager.loadMessages(context)
@@ -208,6 +213,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
                 )
             )
             if (outcome.fellBackToCpu) Log.w("AiViewModel", "GPU failed, running on CPU: ${outcome.failures}")
+            _uiState.update { it.copy(backendLabel = outcome.backend?.name ?: "") }
         }
     }
 
@@ -245,11 +251,31 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         val state = _uiState.value
         val text  = (overrideText ?: state.inputText).trim()
         if (text.isBlank() && state.selectedImage == null || state.isGenerating) return
+        send(context, text, if (overrideText != null) null else state.selectedImage, clearInput = overrideText == null)
+    }
 
+    /** Answers the last question again: drops the last answer (or error) and resends the question. */
+    fun regenerate(context: Context) {
+        val state = _uiState.value
+        if (state.isGenerating) return
+        val idx = state.messages.indexOfLast { it.role == Role.USER }
+        if (idx < 0) return
+        val question = state.messages[idx]
+        _uiState.update { it.copy(messages = it.messages.take(idx)) }
+        send(context, question.text, question.image, clearInput = false)
+    }
+
+    /** Reads one answer aloud. */
+    fun speak(text: String) {
+        val params = Bundle().apply { putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "ai_msg") }
+        tts?.speak(speakableText(text), TextToSpeech.QUEUE_FLUSH, params, "ai_msg")
+    }
+
+    private fun send(context: Context, text: String, image: Bitmap?, clearInput: Boolean) {
         val userMessage = ChatMessage(
             role  = Role.USER,
             text  = text,
-            image = if (overrideText != null) null else state.selectedImage,
+            image = image,
         )
 
         val placeholderId = UUID.randomUUID().toString()
@@ -263,8 +289,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         _uiState.update {
             it.copy(
                 messages      = it.messages + userMessage + placeholder,
-                inputText     = if (overrideText != null) it.inputText else "",
-                selectedImage = if (overrideText != null) it.selectedImage else null,
+                inputText     = if (clearInput) "" else it.inputText,
+                selectedImage = if (clearInput) null else it.selectedImage,
                 isGenerating  = true,
                 contextPressure = AiTokenizer.getContextPressure(it.messages + userMessage)
             )
@@ -298,7 +324,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
                 updateMessage(placeholderId) { it.copy(isStreaming = false) }
                 throw e
             } catch (e: Exception) {
-                updateMessage(placeholderId) { it.copy(text = "⚠ ${e.localizedMessage}", isStreaming = false) }
+                updateMessage(placeholderId) { it.copy(text = e.localizedMessage ?: "Something went wrong.", isStreaming = false, isError = true) }
                 _uiState.update { it.copy(isGenerating = false) }
             }
         }
@@ -324,6 +350,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         engine.close()
     }
 }
+
+/** Catalog names ("Gemma 3 1B") pass through; a model copied in with adb is "Copied model". */
+internal fun modelDisplayName(name: String): String =
+    if (name == "model.litertlm") "Copied model" else name.removeSuffix(".litertlm")
 
 /** Text for text-to-speech: drops the [Option] buttons, which shouldn't be read aloud. */
 internal fun speakableText(response: String): String =
