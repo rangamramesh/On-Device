@@ -11,8 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -285,7 +283,7 @@ private fun TopBar(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IconButton(onClick = onMenuClick) {
-                Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = TextPrimary)
+                Icon(AppIcons.Menu, contentDescription = "Menu", tint = TextPrimary)
             }
             
             Box(
@@ -329,14 +327,14 @@ private fun TopBar(
         Row {
             IconButton(onClick = onToggleVoice) {
                 Icon(
-                    if (isVoiceEnabled) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+                    if (isVoiceEnabled) AppIcons.VolumeUp else AppIcons.VolumeOff,
                     contentDescription = "Toggle voice",
                     tint = if (isVoiceEnabled) ArcaneViolet else TextMuted,
                 )
             }
             if (messageCount > 0) {
                 IconButton(onClick = onClearHistory) {
-                    Icon(Icons.Outlined.RestartAlt, contentDescription = "Clear chat", tint = TextMuted)
+                    Icon(AppIcons.RestartAlt, contentDescription = "Clear chat", tint = TextMuted)
                 }
             }
         }
@@ -360,7 +358,7 @@ private fun HistoryDrawerContent(
         ) {
             Text("Recent", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
             IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.Close, contentDescription = "Close", tint = TextMuted)
+                Icon(AppIcons.Close, contentDescription = "Close", tint = TextMuted)
             }
         }
 
@@ -370,7 +368,7 @@ private fun HistoryDrawerContent(
             colors = ButtonDefaults.buttonColors(containerColor = SurfaceCard),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("New Chat", color = TextPrimary)
         }
@@ -397,7 +395,7 @@ private fun HistoryDrawerContent(
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextMuted)
+                        Icon(AppIcons.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = TextMuted)
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = (msg.text ?: "").take(30) + if ((msg.text ?: "").length > 30) "..." else "",
@@ -437,7 +435,7 @@ private fun EmptyState(
             ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (isVision) Icons.Outlined.Image else Icons.Outlined.AutoAwesome, contentDescription = null, tint = if (isVision) NeonTeal else ArcaneLight, modifier = Modifier.size(32.dp))
+            Icon(if (isVision) AppIcons.Image else AppIcons.AutoAwesome, contentDescription = null, tint = if (isVision) NeonTeal else ArcaneLight, modifier = Modifier.size(32.dp))
         }
         Text(text = if (isVision) "Vision Mode" else "Ask anything", style = MaterialTheme.typography.displayMedium, color = TextPrimary)
         Text(text = if (isVision) "Gemma can see your image." else "Everything runs offline.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -588,7 +586,7 @@ private fun InputArea(
                     Box {
                         Image(bitmap = bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).border(0.5.dp, BorderGlow, RoundedCornerShape(12.dp)))
                         Box(modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(20.dp).clip(CircleShape).background(DangerRose).clickable { onClearImage() }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            Icon(AppIcons.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                         }
                     }
                 }
@@ -600,7 +598,7 @@ private fun InputArea(
             verticalAlignment = Alignment.Bottom,
         ) {
             IconButton(onClick = onAttachClick, enabled = !isGenerating, modifier = Modifier.size(44.dp)) {
-                Icon(if (selectedImage != null) Icons.Outlined.Image else Icons.Outlined.AttachFile, contentDescription = null, tint = if (selectedImage != null) ArcaneViolet else TextMuted, modifier = Modifier.size(20.dp))
+                Icon(if (selectedImage != null) AppIcons.Image else AppIcons.AttachFile, contentDescription = null, tint = if (selectedImage != null) ArcaneViolet else TextMuted, modifier = Modifier.size(20.dp))
             }
 
             BasicTextField(
@@ -615,7 +613,7 @@ private fun InputArea(
                 if (isListening) {
                     VoiceVisualizer(rmsLevel = rmsLevel)
                 } else {
-                    Icon(Icons.Outlined.MicNone, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+                    Icon(AppIcons.MicNone, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
                 }
             }
 
@@ -623,8 +621,8 @@ private fun InputArea(
             Box(modifier = Modifier.padding(4.dp).size(40.dp).clip(CircleShape).background(if (sendReady || isGenerating) Brush.linearGradient(listOf(ArcaneViolet, NeonTeal.copy(alpha = 0.8f))) else Brush.linearGradient(listOf(BorderSubtle, BorderSubtle))).clickable(enabled = sendReady || isGenerating) { 
                 if (isGenerating) onStopGeneration() else onSend() 
             }, contentAlignment = Alignment.Center) {
-                if (isGenerating) Icon(Icons.Outlined.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(18.dp))
-                else Icon(Icons.Outlined.ArrowUpward, contentDescription = null, tint = if (sendReady) Color.White else TextMuted, modifier = Modifier.size(18.dp))
+                if (isGenerating) Icon(AppIcons.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(18.dp))
+                else Icon(AppIcons.ArrowUpward, contentDescription = null, tint = if (sendReady) Color.White else TextMuted, modifier = Modifier.size(18.dp))
             }
         }
         Text(text = "On-device · Private · No internet needed", style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.align(Alignment.CenterHorizontally))
