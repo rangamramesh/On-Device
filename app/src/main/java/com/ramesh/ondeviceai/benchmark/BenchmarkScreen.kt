@@ -62,6 +62,8 @@ fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewMode
             Text(state.deviceSummary, color = TextMuted, style = MaterialTheme.typography.bodySmall)
         }
 
+        ModelsSection()
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ComputeBackend.entries.forEach { backend ->
                 FilterChip(
