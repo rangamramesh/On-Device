@@ -52,18 +52,30 @@ To use another file name or location, change `modelPath` in `ui/AiViewModel.kt`.
 
 ## Project structure
 
+The project has two modules: **`:gemma-router`**, the reusable on-device inference library, and **`:app`**, the
+chat app that uses it.
+
 | Path | What it does |
 | --- | --- |
-| `ui/HomeScreen.kt` | Main chat screen (Jetpack Compose) |
-| `ui/AiViewModel.kt` | UI state, speech-to-text and text-to-speech, chat persistence, model path |
-| `engine/GemmaEngine.kt` | Wrapper around the LiteRT-LM engine; sets up the GPU backend and the conversation |
-| `engine/AiTokenizer.kt` | Estimates token use to show how full the context window is |
-| `data/AiRepository.kt` | Connects the UI to the engine; adds the system persona and formats text and image prompts |
-| `data/ChatHistoryManager.kt` | Saves and loads conversations as local JSON |
+| `gemma-router/.../InferenceEngine.kt` | Public API: `load(config)`, `generate(prompt)` (streams text), `resetConversation()`, `close()` |
+| `gemma-router/.../LiteRtEngine.kt` | `InferenceEngine` backed by LiteRT-LM |
+| `gemma-router/.../InferenceConfig.kt` | Model path, CPU/GPU backend, optional vision backend, token limit, sampling |
+| `app/.../ui/HomeScreen.kt` | Main chat screen (Jetpack Compose) |
+| `app/.../ui/AiViewModel.kt` | UI state, speech-to-text and text-to-speech, chat persistence, engine settings and model path |
+| `app/.../data/AiRepository.kt` | Adds the system persona and sends text and image prompts to the engine |
+| `app/.../data/ChatHistoryManager.kt` | Saves and loads conversations as local JSON |
+| `app/.../engine/AiTokenizer.kt` | Estimates token use to show how full the context window is |
+| `app/.../ui/theme/AppIcons.kt` | The 15 Material icons the app uses |
+
+Build and run the unit tests with:
+
+```bash
+./gradlew assembleDebug testDebugUnitTest lintDebug
+```
 
 ## Troubleshooting
 
-- **"Engine Init Failed":** check that the model is at the path above and that your phone supports GPU
+- **"Engine init failed" or "Model not found":** check that the model is at the path above and that your phone supports GPU
   acceleration (OpenCL or OpenGL).
 - **Out of memory:** large models can crash phones with little RAM. Use a smaller quantized Gemma model.
 - **Permissions:** the app needs `CAMERA` and `RECORD_AUDIO` for image and voice input.
