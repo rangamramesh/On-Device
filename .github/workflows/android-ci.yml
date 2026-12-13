@@ -34,6 +34,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # Results page tooling (T23): merges results/*.json, checks every committed file
+      - name: Test results tools
+        run: |
+          python3 -m unittest discover -s tools -v
+          python3 tools/build_results.py
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
