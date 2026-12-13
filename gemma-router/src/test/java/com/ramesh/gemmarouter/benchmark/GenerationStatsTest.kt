@@ -70,8 +70,7 @@ class GenerationStatsTest {
 
     @Test
     fun `without a clock total the native total is ttft plus decode`() {
-        val info = info(ttft = 0.5)
-        assertEquals(2_500.0, info.toGenerationStats(totalMs = null).totalMs, 1e-9)
+        assertEquals(2_500.0, stats(ttft = 0.5).totalMs, 1e-9)
     }
 
     @Test
