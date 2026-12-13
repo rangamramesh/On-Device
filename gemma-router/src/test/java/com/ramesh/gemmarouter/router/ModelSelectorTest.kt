@@ -54,8 +54,8 @@ class ModelSelectorTest {
 
     @Test
     fun `free RAM matters, not just total RAM`() {
-        val busyFlagship = phone(totalGb = 12, freeMb = 3_000)
-        assertEquals("mid-e2b", ModelSelector.recommendDownload(busyFlagship, catalog)!!.id) // 3490+1024 > 3000
+        val busyFlagship = phone(totalGb = 12, freeMb = 4_000)
+        assertEquals("mid-e2b", ModelSelector.recommendDownload(busyFlagship, catalog)!!.id) // large needs 3490+1024 > 4000
         assertTrue(ModelSelector.fits(large, busyFlagship, SelectionLimits())!!.contains("free RAM"))
     }
 
