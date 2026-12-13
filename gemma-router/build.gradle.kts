@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    `maven-publish`
 }
 
 android {
@@ -32,4 +33,47 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// Publishing (T27): ./gradlew publishToMavenLocal. Coordinates: GROUP and VERSION_NAME in gradle.properties.
+android {
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
+    }
+}
+
+group = providers.gradleProperty("GROUP").get()
+version = providers.gradleProperty("VERSION_NAME").get()
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                from(components["release"])
+                artifactId = "gemma-router"
+                pom {
+                    name.set("gemma-router")
+                    description.set("Run Gemma on Android with LiteRT-LM: picks the right model per phone, benchmarks it, and falls back to the cloud.")
+                    url.set("https://github.com/rangamramesh/On-Device")
+                    licenses {
+                        license {
+                            name.set("Apache License 2.0")
+                            url.set("https://www.apache.org/licenses/LICENSE-2.0")
+                        }
+                    }
+                    developers {
+                        developer {
+                            id.set("rangamramesh")
+                            name.set("Ramesh Rangam")
+                        }
+                    }
+                    scm {
+                        url.set("https://github.com/rangamramesh/On-Device")
+                    }
+                }
+            }
+        }
+    }
 }

@@ -50,6 +50,14 @@ jobs:
       - name: Run lint
         run: ./gradlew lintDebug --stacktrace
 
+      # The library must stay publishable (T27); nothing leaves the runner
+      - name: Publish libraries to Maven Local
+        run: |
+          ./gradlew :gemma-router:publishToMavenLocal :gemma-router-firebase:publishToMavenLocal --stacktrace
+          ls ~/.m2/repository/com/github/rangamramesh/gemma-router/0.1.0/
+          ls ~/.m2/repository/com/github/rangamramesh/gemma-router-firebase/0.1.0/
+          grep -q "<artifactId>gemma-router</artifactId>" ~/.m2/repository/com/github/rangamramesh/gemma-router-firebase/0.1.0/*.pom
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
