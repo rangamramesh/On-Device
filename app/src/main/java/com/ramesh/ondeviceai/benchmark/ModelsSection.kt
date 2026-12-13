@@ -3,6 +3,7 @@ package com.ramesh.ondeviceai.benchmark
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,6 +106,9 @@ fun ModelsSection() {
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(spec.licenseUrl))) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                         Text("Read the ${spec.license}")
                     }
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/${spec.huggingFaceRepo}"))) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text("Open model on Hugging Face (${spec.huggingFaceRepo})")
+                    }
                 }
             },
             confirmButton = {
@@ -162,8 +166,21 @@ private fun ModelRow(spec: ModelSpec, termsAccepted: Boolean, onAskTerms: () -> 
     val context = LocalContext.current
     val state by remember(spec.id) { ModelDownloads.observe(context, spec) }.collectAsState(DownloadState.NotStarted)
     val details = modelDetails(spec)
+    val openTermsOrPage = {
+        if (spec.requiresLicenseAcceptance && !termsAccepted) {
+            onAskTerms()
+        } else {
+            val url = "https://huggingface.co/${spec.huggingFaceRepo}"
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
     ListItem(
-        headlineContent = { Text(spec.displayName) },
+        headlineContent = {
+            Text(
+                text = spec.displayName,
+                modifier = Modifier.clickable(onClick = openTermsOrPage),
+            )
+        },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(details)
@@ -178,7 +195,11 @@ private fun ModelRow(spec: ModelSpec, termsAccepted: Boolean, onAskTerms: () -> 
                 }
             }
         },
-        leadingContent = { IconTile(AppIcons.Memory, size = 40, container = MaterialTheme.colorScheme.secondaryContainer, content = MaterialTheme.colorScheme.onSecondaryContainer, circle = true) },
+        leadingContent = {
+            Box(Modifier.clickable(onClick = openTermsOrPage)) {
+                IconTile(AppIcons.Memory, size = 40, container = MaterialTheme.colorScheme.secondaryContainer, content = MaterialTheme.colorScheme.onSecondaryContainer, circle = true)
+            }
+        },
         trailingContent = {
             when {
                 state is DownloadState.Running || state is DownloadState.Queued ->
