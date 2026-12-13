@@ -63,6 +63,7 @@ dependencies {
     // Coroutines and Utils
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.lottie.compose)
+    implementation(libs.gson) // chat history JSON (used to arrive through LiteRT-LM)
 
     // Testing
     testImplementation(libs.junit)
