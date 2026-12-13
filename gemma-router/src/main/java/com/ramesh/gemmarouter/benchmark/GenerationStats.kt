@@ -17,6 +17,7 @@ enum class StatsSource {
  * @property totalMs From sending the prompt to the last text.
  * @property prefill Prompt reading, when the runtime reports token counts.
  * @property decode Answer writing, when the runtime reports token counts.
+ * @property resources Peak memory and worst heat during the answer, when a monitor was set.
  */
 data class GenerationStats(
     val source: StatsSource,
@@ -25,6 +26,7 @@ data class GenerationStats(
     val totalMs: Double,
     val prefill: TokenPhase?,
     val decode: TokenPhase?,
+    val resources: ResourceUsage? = null,
 ) {
     /** One line for logcat. */
     fun summary(): String = buildString {
@@ -34,6 +36,10 @@ data class GenerationStats(
         append(" total=").append(totalMs.format()).append("ms")
         prefill?.let { append(" prefill=").append(it.tokens).append("tok@").append(it.tokensPerSecond.format()).append("tok/s") }
         decode?.let { append(" decode=").append(it.tokens).append("tok@").append(it.tokensPerSecond.format()).append("tok/s") }
+        resources?.let { r ->
+            r.peakMemoryMb?.let { append(" peakMem=").append(it).append("MB") }
+            append(" thermal=").append(r.worstThermal)
+        }
     }
 
     private fun Double.format(): String = "%.1f".format(java.util.Locale.ROOT, this)

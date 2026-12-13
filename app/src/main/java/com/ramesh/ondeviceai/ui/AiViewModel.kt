@@ -2,7 +2,8 @@ package com.ramesh.ondeviceai.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ramesh.ondeviceai.data.*
 import com.ramesh.gemmarouter.ComputeBackend
@@ -10,6 +11,8 @@ import com.ramesh.gemmarouter.EngineState
 import com.ramesh.gemmarouter.InferenceConfig
 import com.ramesh.gemmarouter.InferenceEngine
 import com.ramesh.gemmarouter.LiteRtEngine
+import com.ramesh.gemmarouter.benchmark.AndroidThermalReader
+import com.ramesh.gemmarouter.benchmark.ResourceMonitor
 import com.ramesh.ondeviceai.engine.AiTokenizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -42,9 +45,12 @@ data class UiState(
     val contextPressure: Float = 0f,
 )
 
-class AiViewModel : ViewModel(), TextToSpeech.OnInitListener {
+class AiViewModel(application: Application) : AndroidViewModel(application), TextToSpeech.OnInitListener {
 
-    private val engine: InferenceEngine = LiteRtEngine()
+    private val engine: InferenceEngine = LiteRtEngine(
+        // Sample memory and heat during each answer; shown in the "Generation stats" log line
+        monitor = ResourceMonitor(thermal = AndroidThermalReader(application)),
+    )
     private val repository = AiRepository(engine)
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null

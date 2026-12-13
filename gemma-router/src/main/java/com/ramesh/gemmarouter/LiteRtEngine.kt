@@ -14,6 +14,8 @@ import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.ramesh.gemmarouter.benchmark.GenerationStats
 import com.ramesh.gemmarouter.benchmark.GenerationTimer
+import com.ramesh.gemmarouter.benchmark.ResourceMonitor
+import com.ramesh.gemmarouter.benchmark.ResourceUsage
 import com.ramesh.gemmarouter.benchmark.StatsSource
 import com.ramesh.gemmarouter.benchmark.TokenPhase
 import kotlinx.coroutines.CancellationException
@@ -34,10 +36,12 @@ import java.io.File
  *
  * @param ioDispatcher Dispatcher for loading the model (slow, blocking work).
  * @param fileExists Checks the model file; replaceable in tests.
+ * @param monitor Samples memory and heat during each answer; null to skip.
  */
 class LiteRtEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val fileExists: (String) -> Boolean = { File(it).exists() },
+    private val monitor: ResourceMonitor? = null,
 ) : InferenceEngine {
 
     private val _state = MutableStateFlow<EngineState>(EngineState.Idle)
@@ -106,17 +110,24 @@ class LiteRtEngine(
         }
 
         val timer = GenerationTimer().apply { start() }
-        activeConversation.sendMessageAsync(prompt.toContents()).collect { message ->
-            val chunk = message.contents.contents
-                .filterIsInstance<Content.Text>()
-                .joinToString("") { it.text }
-            if (chunk.isNotEmpty()) {
-                timer.onChunk()
-                emit(chunk)
+        val session = monitor?.start()
+        var usage: ResourceUsage? = null
+        try {
+            activeConversation.sendMessageAsync(prompt.toContents()).collect { message ->
+                val chunk = message.contents.contents
+                    .filterIsInstance<Content.Text>()
+                    .joinToString("") { it.text }
+                if (chunk.isNotEmpty()) {
+                    timer.onChunk()
+                    emit(chunk)
+                }
             }
+        } finally {
+            usage = session?.stop()
         }
 
-        val stats = (if (activeConfig.collectStats) nativeStats(activeConversation, timer) else null) ?: timer.stats()
+        val stats = ((if (activeConfig.collectStats) nativeStats(activeConversation, timer) else null) ?: timer.stats())
+            ?.copy(resources = usage)
         lastStats = stats
         stats?.let { Log.i(TAG, "Generation stats: ${it.summary()}") }
     }
