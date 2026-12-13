@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
- * The few Material "Outlined" icons the app uses, defined here so the app doesn't need
+ * The Material icons the app uses, defined here so the app doesn't need
  * material-icons-extended (thousands of icons that add about a minute to every debug build).
  *
  * Path data from Google's Material Design Icons (https://github.com/google/material-design-icons),
@@ -119,6 +119,97 @@ object AppIcons {
         icon(
             "Outlined.VolumeUp",
             "M3 9v6h4l5 5V4L7 9H3zm7-.17v6.34L7.83 13H5v-2h2.83L10 8.83zM16.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77 0-4.28-2.99-7.86-7-8.77z",
+        )
+    }
+
+    val ArrowBack: ImageVector by lazy {
+        icon(
+            "Filled.ArrowBack",
+            "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
+        )
+    }
+
+    val Bolt: ImageVector by lazy {
+        icon(
+            "Filled.Bolt",
+            "M7 2v11h3v9l7-12h-4l4-8z",
+        )
+    }
+
+    val CheckCircle: ImageVector by lazy {
+        icon(
+            "Filled.CheckCircle",
+            "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z",
+        )
+    }
+
+    val Cloud: ImageVector by lazy {
+        icon(
+            "Filled.Cloud",
+            "M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z",
+        )
+    }
+
+    val Download: ImageVector by lazy {
+        icon(
+            "Filled.Download",
+            "M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z",
+        )
+    }
+
+    val Error: ImageVector by lazy {
+        icon(
+            "Filled.Error",
+            "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z",
+        )
+    }
+
+    val Key: ImageVector by lazy {
+        icon(
+            "Filled.Key",
+            "M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z",
+        )
+    }
+
+    val Lock: ImageVector by lazy {
+        icon(
+            "Filled.Lock",
+            "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+        )
+    }
+
+    val Memory: ImageVector by lazy {
+        icon(
+            "Filled.Memory",
+            "M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z",
+        )
+    }
+
+    val PhoneAndroid: ImageVector by lazy {
+        icon(
+            "Filled.PhoneAndroid",
+            "M16 1H8C6.34 1 5 2.34 5 4v16c0 1.66 1.34 3 3 3h8c1.66 0 3-1.34 3-3V4c0-1.66-1.34-3-3-3zm-2 20h-4v-1h4v1zm3.25-3H6.75V4h10.5v14z",
+        )
+    }
+
+    val PlayArrow: ImageVector by lazy {
+        icon(
+            "Filled.PlayArrow",
+            "M8 5v14l11-7z",
+        )
+    }
+
+    val Share: ImageVector by lazy {
+        icon(
+            "Filled.Share",
+            "M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z",
+        )
+    }
+
+    val Thermostat: ImageVector by lazy {
+        icon(
+            "Filled.Thermostat",
+            "M15 13V5c0-1.66-1.34-3-3-3S9 3.34 9 5v8c-1.21.91-2 2.37-2 4 0 2.76 2.24 5 5 5s5-2.24 5-5c0-1.63-.79-3.09-2-4zm-4-8c0-.55.45-1 1-1s1 .45 1 1h-1v1h1v2h-1v1h1v2h-2V5z",
         )
     }
 

@@ -20,7 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.ramesh.ondeviceai.ui.theme.*
+import com.ramesh.ondeviceai.ui.theme.AppIcons
 
 @Composable
 fun ImageSourceSheet(
@@ -65,15 +65,16 @@ fun ImageSourceSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Obsidian.copy(alpha = 0.7f))
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
                 .clickable { onDismiss() },
             contentAlignment = Alignment.BottomCenter,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(SurfaceCard)
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .navigationBarsPadding()
                     .padding(24.dp)
                     .clickable(enabled = false) {},
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -84,14 +85,14 @@ fun ImageSourceSheet(
                         .width(40.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(BorderGlow)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
                         .align(Alignment.CenterHorizontally)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "Add Image",
+                    "Add an image",
                     style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -123,8 +124,8 @@ private fun ImageOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(SurfaceRaised)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable { onClick() }
             .padding(16.dp),
         verticalAlignment     = Alignment.CenterVertically,
@@ -134,14 +135,14 @@ private fun ImageOptionRow(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(ArcaneViolet.copy(alpha = 0.15f)),
+                .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = ArcaneLight, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
         }
         Column {
-            Text(label,   style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-            Text(subtext, style = MaterialTheme.typography.bodySmall,   color = TextSecondary)
+            Text(label,   style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtext, style = MaterialTheme.typography.bodySmall,   color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -18,6 +18,8 @@ data class ChatMessage(
     val source: AnswerSource? = null,
     /** Why the router didn't use its first choice, if it didn't. */
     val fallbackReason: FallbackReason? = null,
+    /** The answer failed; [text] says why (shown as an error banner with Retry). */
+    val isError: Boolean = false,
 )
 
 /** Badge text for a model answer, e.g. "On-device" or "Cloud · low memory"; null when unknown. */

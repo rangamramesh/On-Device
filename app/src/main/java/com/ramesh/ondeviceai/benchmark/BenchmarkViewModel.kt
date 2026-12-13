@@ -26,14 +26,31 @@ data class BenchmarkUiState(
     val results: List<BenchmarkResult> = emptyList(),
     val savedFile: String? = null,
     val deviceSummary: String = "",
-)
+    /** e.g. "Google Pixel 8" */
+    val deviceName: String = "",
+    /** e.g. "Tensor G3 · 8 GB RAM · Android API 35" */
+    val deviceDetails: String = "",
+    /** e.g. "Mid tier · GPU usable" */
+    val deviceAdvice: String = "",
+    /** Model the benchmark will load, e.g. "Gemma 3 1B". */
+    val modelLabel: String = "",
+) {
+    /** False when the phone throttled for heat during any run: numbers are lower than normal. */
+    val representative: Boolean get() = results.all { it.isRepresentative }
+}
 
 class BenchmarkViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _uiState = MutableStateFlow(
-        BenchmarkUiState(deviceSummary = runCatching { DeviceProfiler.read(application).summary() }.getOrDefault(""))
-    )
+    private val _uiState = MutableStateFlow(initialState(application))
     val uiState: StateFlow<BenchmarkUiState> = _uiState.asStateFlow()
+
+    private var job: kotlinx.coroutines.Job? = null
+
+    /** Stops a running benchmark. */
+    fun stop() {
+        job?.cancel()
+        _uiState.update { it.copy(isRunning = false, status = "Stopped.") }
+    }
 
     fun setBackend(backend: ComputeBackend) {
         if (!_uiState.value.isRunning) _uiState.update { it.copy(backend = backend) }
@@ -45,7 +62,7 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
         val backend = _uiState.value.backend
         _uiState.update { it.copy(isRunning = true, status = "Running on $backend…", results = emptyList(), savedFile = null) }
 
-        viewModelScope.launch(Dispatchers.Default) {
+        job = viewModelScope.launch(Dispatchers.Default) {
             try {
                 val model = ModelFiles.resolve(app)
                 val config = InferenceConfig(
@@ -59,6 +76,8 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update {
                     it.copy(isRunning = false, status = "Done.", results = results, savedFile = file.absolutePath)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isRunning = false, status = "Failed: ${e.localizedMessage}") }
             }
@@ -86,6 +105,18 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
         val name = benchmarkFileName(first.device.model, backend, first.timestampMs)
         return File(dir, name).apply { writeText(BenchmarkJson.encode(results)) }
     }
+}
+
+private fun initialState(app: Application): BenchmarkUiState {
+    val profile = runCatching { DeviceProfiler.read(app) }.getOrNull()
+    val model = runCatching { ModelFiles.resolve(app) }.getOrNull()
+    return BenchmarkUiState(
+        deviceSummary = profile?.summary().orEmpty(),
+        deviceName = profile?.let { "${it.info.manufacturer} ${it.info.model}" }.orEmpty(),
+        deviceDetails = profile?.let { listOfNotNull(it.info.socModel, "${(it.info.totalRamMb + 512) / 1024} GB RAM", "Android API ${it.info.androidSdk}").joinToString(" · ") }.orEmpty(),
+        deviceAdvice = profile?.let { "${it.tier.name.lowercase().replaceFirstChar(Char::uppercase)} tier · GPU ${if (it.gpuLikelyUsable) "usable" else "not usable"}" }.orEmpty(),
+        modelLabel = model?.let { if (it.name == "model.litertlm") "Copied model" else it.name }.orEmpty(),
+    )
 }
 
 /** e.g. "bench-pixel-9-gpu-1765584000000.json" */

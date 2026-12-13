@@ -1,27 +1,42 @@
 package com.ramesh.ondeviceai.benchmark
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,86 +44,150 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ramesh.gemmarouter.ComputeBackend
 import com.ramesh.gemmarouter.benchmark.BenchmarkResult
+import com.ramesh.gemmarouter.benchmark.ThermalLevel
+import com.ramesh.ondeviceai.ui.components.BannerKind
+import com.ramesh.ondeviceai.ui.components.InfoBanner
+import com.ramesh.ondeviceai.ui.components.MetricCard
 import com.ramesh.ondeviceai.ui.theme.AppIcons
-import com.ramesh.ondeviceai.ui.theme.Obsidian
-import com.ramesh.ondeviceai.ui.theme.TextMuted
-import com.ramesh.ondeviceai.ui.theme.TextPrimary
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
     BackHandler(enabled = !state.isRunning, onBack = onBack)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Obsidian)
-            .statusBarsPadding()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, enabled = !state.isRunning) {
-                Icon(AppIcons.Close, contentDescription = "Back", tint = TextPrimary)
-            }
-            Text("Benchmark", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+    LaunchedEffect(state.savedFile) {
+        if (state.savedFile != null && snackbar.showSnackbar("Results saved to benchmarks/", actionLabel = "Share") == SnackbarResult.ActionPerformed) {
+            context.startActivity(viewModel.shareIntent())
         }
+    }
 
-        if (state.deviceSummary.isNotEmpty()) {
-            Text("This phone", color = TextPrimary, style = MaterialTheme.typography.titleSmall)
-            Text(state.deviceSummary, color = TextMuted, style = MaterialTheme.typography.bodySmall)
-        }
-
-        ModelsSection()
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ComputeBackend.entries.forEach { backend ->
-                FilterChip(
-                    selected = state.backend == backend,
-                    onClick = { viewModel.setBackend(backend) },
-                    label = { Text(backend.name) },
-                    enabled = !state.isRunning,
-                )
-            }
-        }
-
-        Button(onClick = viewModel::run, enabled = !state.isRunning, modifier = Modifier.fillMaxWidth()) {
-            Text(if (state.isRunning) "Running…" else "Run benchmark")
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.isRunning) CircularProgressIndicator(modifier = Modifier.padding(4.dp))
-            Text(state.status, color = TextMuted, style = MaterialTheme.typography.bodyMedium)
-        }
-
-        state.results.forEach { ResultCard(it) }
-
-        if (state.results.isNotEmpty()) {
-            OutlinedButton(
-                onClick = { context.startActivity(viewModel.shareIntent()) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Share JSON") }
-            state.savedFile?.let {
-                Text("Saved to $it", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Benchmark") },
+                navigationIcon = { IconButton(onClick = onBack, enabled = !state.isRunning) { Icon(AppIcons.ArrowBack, "Back") } },
+                actions = {
+                    if (state.results.isNotEmpty()) IconButton(onClick = { context.startActivity(viewModel.shareIntent()) }) { Icon(AppIcons.Share, "Share results") }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                DeviceCard(state)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${state.modelLabel.ifEmpty { "Model" }} · backend", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ComputeBackend.entries.forEach { backend ->
+                            FilterChip(
+                                selected = state.backend == backend,
+                                onClick = { viewModel.setBackend(backend) },
+                                label = { Text(backend.name) },
+                                leadingIcon = if (state.backend == backend) ({ Icon(AppIcons.CheckCircle, null, Modifier.size(18.dp)) }) else null,
+                                enabled = !state.isRunning,
+                            )
+                        }
+                    }
+                }
+                if (state.isRunning) RunningCard(state.status, onStop = viewModel::stop)
+                Button(onClick = viewModel::run, enabled = !state.isRunning, modifier = Modifier.fillMaxWidth()) {
+                    Icon(AppIcons.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Run benchmark")
+                }
+                if (!state.isRunning && state.results.isEmpty()) {
+                    Text(state.status, style = MaterialTheme.typography.bodyMedium, color = if (state.status.startsWith("Failed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (state.results.isNotEmpty()) Results(state.results, state.representative, onRunAgain = viewModel::run)
+                if (state.results.isNotEmpty()) {
+                    OutlinedButton(onClick = { context.startActivity(viewModel.shareIntent()) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(AppIcons.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Share JSON")
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ResultCard(r: BenchmarkResult) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            "${r.promptId.replaceFirstChar { it.uppercase() }} prompt · ${r.backend} · median of ${r.repeats}",
-            color = TextPrimary,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(benchmarkSummaryLines(r).joinToString("\n"), color = TextMuted, style = MaterialTheme.typography.bodySmall)
+private fun DeviceCard(state: BenchmarkUiState) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(AppIcons.PhoneAndroid, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Text(state.deviceName.ifEmpty { "This phone" }, style = MaterialTheme.typography.titleMedium)
+            }
+            if (state.deviceDetails.isNotEmpty()) Text(state.deviceDetails, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.deviceAdvice.isNotEmpty()) Text(state.deviceAdvice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
+
+@Composable
+private fun RunningCard(status: String, onStop: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(status, style = MaterialTheme.typography.titleMedium)
+            Text("3 prompts, 1 warm-up and 3 measured runs each. Keep the app open and the screen on.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            OutlinedButton(onClick = onStop) { Icon(AppIcons.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Stop") }
+        }
+    }
+}
+
+@Composable
+private fun Results(results: List<BenchmarkResult>, representative: Boolean, onRunAgain: () -> Unit) {
+    val main = headlineResult(results)
+    if (!representative) InfoBanner(BannerKind.Warning, "The phone got hot during this run, so these numbers are lower than normal. Let it cool and run again.", actionLabel = "Run again", onAction = onRunAgain)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Results · median of ${main.repeats}", style = MaterialTheme.typography.titleMedium)
+        Text(if (representative) "Representative" else "Not representative", style = MaterialTheme.typography.labelMedium,
+            color = if (representative) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
+    }
+    val worst = worstHeat(results)
+    val cards = listOf(
+        Triple("Load", splitMs(main.initMs), AppIcons.Download),
+        Triple("First token", splitMs(main.timeToFirstTokenMs), AppIcons.Bolt),
+        Triple("Prefill", main.prefillTokensPerSecond.oneDecimal() to "tok/s", AppIcons.Bolt),
+        Triple("Decode", main.decodeTokensPerSecond.oneDecimal() to "tok/s", AppIcons.Bolt),
+        Triple("Peak memory", (main.peakMemoryMb?.let { if (it >= 1024) String.format(Locale.ROOT, "%.1f", it / 1024.0) to "GB" else "$it" to "MB" } ?: ("n/a" to "")), AppIcons.Memory),
+        Triple("Heat", heatLabel(worst) to "", AppIcons.Thermostat),
+    )
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), maxItemsInEachRow = 3) {
+        cards.forEach { (label, vu, icon) ->
+            MetricCard(label, vu.first, vu.second, icon, modifier = Modifier.weight(1f).widthIn(min = 150.dp),
+                valueColor = if (label == "Heat" && worst.isThrottling) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified)
+        }
+    }
+    Text("Per prompt", style = MaterialTheme.typography.titleSmall)
+    results.forEach { r ->
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("${r.promptId.replaceFirstChar { it.uppercase() }} prompt · ${r.backend}", style = MaterialTheme.typography.labelLarge)
+            Text(benchmarkSummaryLines(r).joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The result shown in the metric cards: the medium prompt when present, else the first. */
+internal fun headlineResult(results: List<BenchmarkResult>): BenchmarkResult = results.firstOrNull { it.promptId == "medium" } ?: results.first()
+
+/** Hottest known state across the runs; UNKNOWN only when no run could read it. */
+internal fun worstHeat(results: List<BenchmarkResult>): ThermalLevel =
+    results.map { it.worstThermal }.filter { it != ThermalLevel.UNKNOWN }.maxOrNull() ?: ThermalLevel.UNKNOWN
+
+internal fun heatLabel(level: ThermalLevel): String = when (level) {
+    ThermalLevel.UNKNOWN -> "Unknown"
+    ThermalLevel.NONE -> "Normal"
+    else -> level.name.lowercase().replaceFirstChar(Char::uppercase)
+}
+
+private fun splitMs(ms: Double): Pair<String, String> = if (ms >= 1000) (ms / 1000).oneDecimal() to "s" else ms.toLong().toString() to "ms"
 
 /** The lines shown for one result; kept separate so it can be unit-tested. */
 internal fun benchmarkSummaryLines(r: BenchmarkResult): List<String> = listOf(
