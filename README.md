@@ -1,5 +1,7 @@
 # Gemma On-Device AI Assistant
 
+[![Android CI](https://github.com/rangamramesh/On-Device/actions/workflows/android-ci.yml/badge.svg)](https://github.com/rangamramesh/On-Device/actions/workflows/android-ci.yml)
+
 A private, fully offline AI assistant for Android. It runs Gemma models on the phone with
 [LiteRT-LM](https://ai.google.dev/edge/litert-lm/overview), so prompts and answers never leave the device
 and there is no network round trip.
