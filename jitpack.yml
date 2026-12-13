@@ -1,0 +1,5 @@
+# JitPack builds only public repos. See docs/release.md.
+jdk:
+  - openjdk21
+install:
+  - ./gradlew :gemma-router:publishToMavenLocal :gemma-router-firebase:publishToMavenLocal
