@@ -29,6 +29,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.ai)
     implementation(libs.firebase.common) // FirebaseApp, to check whether Firebase is configured
+    implementation(libs.firebase.firestore) // opt-in anonymous benchmark sharing
 
     testImplementation(libs.junit)
 }

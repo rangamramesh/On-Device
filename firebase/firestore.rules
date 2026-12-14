@@ -1,0 +1,20 @@
+rules_version = '2';
+// Opt-in anonymous benchmark sharing (docs/result-sharing-setup.md).
+// Apps may only create submissions with exactly these fields; nobody can read, change or delete
+// them from a client. The nightly GitHub Action uses a service account, which bypasses these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /benchmark_submissions/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['payload', 'payloadVersion', 'createdAt'])
+                    && request.resource.data.keys().hasAll(['payload', 'payloadVersion', 'createdAt'])
+                    && request.resource.data.payload is string
+                    && request.resource.data.payload.size() <= 20000
+                    && request.resource.data.payloadVersion == 1
+                    && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

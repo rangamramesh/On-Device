@@ -14,10 +14,11 @@ the phone or the cloud.
 Android Keystore and used only for those downloads.
 
 **Benchmark results** are saved on your phone. They contain timings, memory use, heat level and
-your phone model; no prompts or personal data. They are only shared if you share them yourself,
-or, in a future version, if you turn on result sharing. That is off by default, shows you the
-exact data first, and sends only: phone maker and model, chip, Android version, RAM in whole GB,
-the month, and the speed numbers. No identifiers of any kind.
+your phone model; no prompts or personal data. They are only shared if you share them yourself, or
+tap **Share anonymously** (or turn on "Share automatically after each run"). That is off by
+default, lets you see the exact data first, and sends only: phone maker and model, chip, Android
+version, RAM in whole GB, the month, and the speed numbers. No identifiers of any kind. Shared
+results are stored in Google Cloud Firestore and published in the project's results table.
 
 **No analytics, ads or tracking** are in the app.
 

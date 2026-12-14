@@ -9,6 +9,13 @@ import com.ramesh.gemmarouter.InferenceConfig
 import com.ramesh.gemmarouter.benchmark.BenchmarkJson
 import com.ramesh.gemmarouter.benchmark.BenchmarkResult
 import com.ramesh.gemmarouter.benchmark.BenchmarkRunner
+import com.ramesh.gemmarouter.benchmark.ResultSharing
+import com.ramesh.gemmarouter.benchmark.ResultUploader
+import com.ramesh.gemmarouter.benchmark.SharingConsent
+import com.ramesh.gemmarouter.benchmark.shouldAutoShare
+import com.ramesh.gemmarouter.firebase.FirestoreResultUploader
+import com.ramesh.gemmarouter.models.PrefsStore
+import android.util.Log
 import com.ramesh.gemmarouter.device.DeviceProfiler
 import com.ramesh.ondeviceai.data.ModelFiles
 import kotlinx.coroutines.Dispatchers
@@ -34,14 +41,28 @@ data class BenchmarkUiState(
     val deviceAdvice: String = "",
     /** Model the benchmark will load, e.g. "Gemma 3 1B". */
     val modelLabel: String = "",
+    /** Anonymous sharing is possible (Firebase is set up in this build). */
+    val shareAvailable: Boolean = false,
+    /** The user chose to share automatically after every run. */
+    val alwaysShare: Boolean = false,
+    val share: ShareStatus = ShareStatus.Idle,
 ) {
     /** False when the phone throttled for heat during any run: numbers are lower than normal. */
     val representative: Boolean get() = results.all { it.isRepresentative }
 }
 
+/** Progress of the anonymous upload of the last run. */
+enum class ShareStatus { Idle, Sending, Sent, Failed }
+
 class BenchmarkViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _uiState = MutableStateFlow(initialState(application))
+    private val uploader: ResultUploader? = runCatching { FirestoreResultUploader.ifConfigured(application) }
+        .onFailure { Log.w("BenchmarkViewModel", "Result sharing unavailable", it) }.getOrNull()
+    private val consent = SharingConsent(PrefsStore(application, "gemma_router_sharing"))
+
+    private val _uiState = MutableStateFlow(
+        initialState(application).copy(shareAvailable = uploader != null, alwaysShare = consent.isOptedIn)
+    )
     val uiState: StateFlow<BenchmarkUiState> = _uiState.asStateFlow()
 
     private var job: kotlinx.coroutines.Job? = null
@@ -74,8 +95,9 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
                 val results = BenchmarkRunner.forDevice(app).run(config)
                 val file = save(results, backend)
                 _uiState.update {
-                    it.copy(isRunning = false, status = "Done.", results = results, savedFile = file.absolutePath)
+                    it.copy(isRunning = false, status = "Done.", results = results, savedFile = file.absolutePath, share = ShareStatus.Idle)
                 }
+                if (shouldAutoShare(consent.isOptedIn, uploader != null, results)) shareAnonymously()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -83,6 +105,36 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
     }
+
+    /** Exactly what [shareAnonymously] sends, pretty-printed for the "See what's shared" dialog. */
+    fun sharePreview(): String = runCatching {
+        org.json.JSONObject(ResultSharing.payload(_uiState.value.results, appVersion())).toString(2)
+    }.getOrDefault("")
+
+    /** Uploads the last run's anonymous payload (phone model, chip, Android, RAM in GB, month, speeds). */
+    fun shareAnonymously() {
+        val up = uploader ?: return
+        val results = _uiState.value.results
+        if (results.isEmpty() || _uiState.value.share == ShareStatus.Sending) return
+        _uiState.update { it.copy(share = ShareStatus.Sending) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = runCatching { up.upload(ResultSharing.payload(results, appVersion())) }
+                .onFailure { Log.w("BenchmarkViewModel", "Upload failed", it) }.isSuccess
+            _uiState.update { it.copy(share = if (ok) ShareStatus.Sent else ShareStatus.Failed) }
+        }
+    }
+
+    /** Standing consent: share automatically after every run. Off by default. */
+    fun setAlwaysShare(on: Boolean) {
+        consent.isOptedIn = on
+        _uiState.update { it.copy(alwaysShare = on) }
+        if (on && _uiState.value.results.isNotEmpty() && _uiState.value.share == ShareStatus.Idle) shareAnonymously()
+    }
+
+    private fun appVersion(): String = runCatching {
+        val app = getApplication<Application>()
+        "app-" + app.packageManager.getPackageInfo(app.packageName, 0).versionName
+    }.getOrDefault("app")
 
     /** JSON of the last run, for sharing. */
     fun json(): String = BenchmarkJson.encode(_uiState.value.results)
