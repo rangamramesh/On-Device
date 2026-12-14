@@ -16,7 +16,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,6 +112,9 @@ fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewMode
                     Text(state.status, style = MaterialTheme.typography.bodyMedium, color = if (state.status.startsWith("Failed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (state.results.isNotEmpty()) Results(state.results, state.representative, onRunAgain = viewModel::run)
+                if (state.results.isNotEmpty() && state.shareAvailable) {
+                    CommunityShareCard(state, preview = viewModel::sharePreview, onShare = viewModel::shareAnonymously, onAlways = viewModel::setAlwaysShare)
+                }
                 if (state.results.isNotEmpty()) {
                     OutlinedButton(onClick = { context.startActivity(viewModel.shareIntent()) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(AppIcons.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Share JSON")
@@ -112,6 +122,42 @@ fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewMode
                 }
             }
         }
+    }
+}
+
+/** Opt-in anonymous sharing (T24 design): see exactly what's sent, share once, or always. */
+@Composable
+private fun CommunityShareCard(state: BenchmarkUiState, preview: () -> String, onShare: () -> Unit, onAlways: (Boolean) -> Unit) {
+    var showPreview by remember { mutableStateOf(false) }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Help others pick a model", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text("Share these numbers anonymously: phone model, chip, Android version, RAM in GB, the month and the speeds. No prompts, no answers, no IDs.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            when (state.share) {
+                ShareStatus.Sent -> Text("Shared. Thank you!", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                ShareStatus.Failed -> Text("Couldn’t share. Check your connection and try again.", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                else -> Unit
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { showPreview = true }) { Text("See what’s shared") }
+                if (state.share != ShareStatus.Sent) FilledTonalButton(onClick = onShare, enabled = state.share != ShareStatus.Sending) {
+                    Text(if (state.share == ShareStatus.Sending) "Sharing…" else "Share anonymously")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Share automatically after each run", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.weight(1f))
+                Switch(checked = state.alwaysShare, onCheckedChange = onAlways)
+            }
+        }
+    }
+    if (showPreview) {
+        AlertDialog(
+            onDismissRequest = { showPreview = false },
+            title = { Text("What’s shared") },
+            text = { Text(preview(), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { showPreview = false }) { Text("Close") } },
+        )
     }
 }
 

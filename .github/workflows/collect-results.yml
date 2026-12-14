@@ -1,0 +1,50 @@
+name: Collect shared results
+
+# Nightly: pull opt-in anonymous benchmark submissions from Firestore, validate them,
+# and open one PR adding them to results/. Needs the FIREBASE_SERVICE_ACCOUNT secret.
+on:
+  schedule:
+    - cron: "37 2 * * *"   # 02:37 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Firestore client
+        run: pip install --quiet google-cloud-firestore==2.*
+      - name: Collect submissions
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python3 tools/collect_results.py --out results --ids-file "$RUNNER_TEMP/ids.txt"
+      - name: Open a PR with the new results
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain results/)" ]; then echo "No new results."; echo "opened=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          python3 tools/build_results.py   # validates and refreshes the results page data
+          branch="results/community-$(date -u +%Y%m%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add results/ site/results/results.json
+          git commit -m "results: community benchmark submissions $(date -u +%Y-%m-%d)"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" --title "Community benchmark results $(date -u +%Y-%m-%d)" \
+            --body "Opt-in anonymous submissions collected from Firestore and validated by tools/collect_results.py. Review the numbers, then merge."
+          echo "opened=true" >> "$GITHUB_OUTPUT"
+      - name: Mark submissions collected
+        if: steps.pr.outcome == 'success'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -s "$RUNNER_TEMP/ids.txt" ]; then python3 tools/collect_results.py --mark-collected "$RUNNER_TEMP/ids.txt"; fi

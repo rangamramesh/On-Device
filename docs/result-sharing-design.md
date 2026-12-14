@@ -1,8 +1,8 @@
 # Opt-in anonymous result sharing — design (T24)
 
-Status: **designed, not live.** The payload builder and the opt-in flag exist
-(`gemma-router/.../benchmark/ResultSharing.kt`); nothing is sent anywhere. Turning it on needs an
-endpoint, which is a later decision.
+Status: **built (Firebase).** The Benchmark screen offers "Share anonymously" when the app has a
+Firebase config; uploads go to Cloud Firestore and a nightly GitHub Action turns them into a PR.
+Setup: [result-sharing-setup.md](result-sharing-setup.md).
 
 ## Goal
 
