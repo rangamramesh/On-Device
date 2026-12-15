@@ -28,7 +28,21 @@ One-time setup:
    → Save.
 3. GitHub → Actions → **Publish results page** → Run workflow. The run summary shows the address.
 
-The page is public once deployed. Only reviewed, merged results appear on it.
+The page is public once deployed. It always shows reviewed, merged results (**verified**).
+
+### Live mode (optional)
+
+The page can also show new submissions within seconds (**live** badge, pulsing "Live" pill, a
+"Live from the field" feed). It reads them straight from Firestore, checking each one in the browser
+with the same rules as the collector. To turn it on:
+1. Firestore → Rules: publish the current `firebase/firestore.rules` (it adds `allow get, list: if true`
+   for `benchmark_submissions`).
+2. Project settings → General → **Add app → Web** (any nickname). Hosting then serves the web
+   config at `/__/firebase/init.json`, which the page uses.
+3. Leave App Check **unenforced for Firestore**, or add reCAPTCHA App Check for web: enforced
+   App Check blocks the page's reads (the page then quietly stays on verified data).
+
+Without these steps the page works as before, on verified data only.
 
 ## Publish to rangamramesh.github.io instead (manual; it's a public repo)
 

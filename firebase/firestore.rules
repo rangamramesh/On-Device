@@ -1,7 +1,7 @@
 rules_version = '2';
 // Opt-in anonymous benchmark sharing (docs/result-sharing-setup.md).
 // Apps may only create submissions with exactly these fields; nobody can read, change or delete
-// them from a client. The nightly GitHub Action uses a service account, which bypasses these rules.
+// them from a client; reads are public for the live results page. The nightly GitHub Action uses a service account, which bypasses these rules.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /benchmark_submissions/{id} {
@@ -11,7 +11,10 @@ service cloud.firestore {
                     && request.resource.data.payload.size() <= 20000
                     && request.resource.data.payloadVersion == 1
                     && request.resource.data.createdAt == request.time;
-      allow read, update, delete: if false;
+      // Public read powers the live results page (docs/results-page.md). Submissions are anonymous
+      // and users agreed to publication when sharing. Set to false to keep the page on verified data only.
+      allow get, list: if true;
+      allow update, delete: if false;
     }
     match /{document=**} {
       allow read, write: if false;
