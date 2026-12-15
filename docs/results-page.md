@@ -14,7 +14,23 @@ Preview locally (fetch() needs a web server, not file://):
 python3 -m http.server -d site/results 8000   # open http://localhost:8000
 ```
 
-## Publish to rangamramesh.github.io (you do this; it's a public repo)
+## Publish automatically to Firebase Hosting (recommended)
+
+Every push to `main` that touches `results/` (for example a merged *Community benchmark results* PR)
+runs **Publish results page**: it rebuilds `results.json` and deploys `site/results/` to
+`https://<your-firebase-project-id>.web.app`. You can also run it by hand from the Actions tab.
+
+One-time setup:
+1. Firebase console → **Build → Hosting → Get started**. Click through; skip the CLI steps.
+2. Google Cloud console → **IAM & Admin → IAM** for the same project → find the
+   `firebase-adminsdk-…@….iam.gserviceaccount.com` account (the one in `FIREBASE_SERVICE_ACCOUNT`)
+   → edit (pencil) → **Add another role** → **Firebase Hosting Admin** → also add **API Keys Viewer**
+   → Save.
+3. GitHub → Actions → **Publish results page** → Run workflow. The run summary shows the address.
+
+The page is public once deployed. Only reviewed, merged results appear on it.
+
+## Publish to rangamramesh.github.io instead (manual; it's a public repo)
 
 ```bash
 cd ../rangamramesh.github.io

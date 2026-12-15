@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "public": "site/results",
+    "ignore": ["**/.*", "**/*.md"],
+    "cleanUrls": true,
+    "headers": [
+      { "source": "results.json", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300" }] },
+      { "source": "**", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }] }
+    ]
+  }
+}
