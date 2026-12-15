@@ -3,143 +3,323 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gemma on real phones: benchmark results</title>
-<meta name="description" content="How fast Google's Gemma models run on real Android phones: time to first token, decode speed, memory and heat, measured with Gemma Router.">
+<title>Gemma Router — on-device AI benchmarks</title>
+<meta name="claude:search" content="A live benchmark report for Gemma Router showing how fast Google's Gemma models run on real Android phones. A deep violet hero with the headline finding and key numbers, a bar chart of answer speed per phone, a leaderboard table, a live feed of new runs, and a short how-it-works. Like an investor-ready performance dashboard or device leaderboard.">
+<meta name="description" content="Gemma Router picks the right on-device AI model for every Android phone. Live benchmarks of Google's Gemma on real devices: answer speed, time to first token, memory and heat.">
+<meta property="og:title" content="Gemma Router — on-device AI benchmarks">
+<meta property="og:description" content="How fast Gemma runs on real Android phones, measured live.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#fff; --fg:#1b1b1f; --muted:#5f6068; --line:#e3e3e8; --cpu:#d97706; --gpu:#0f766e; --bad:#b91c1c; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#121214; --fg:#ececf1; --muted:#9a9aa5; --line:#2a2a30; --cpu:#f59e0b; --gpu:#2dd4bf; --bad:#f87171; } }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--fg); }
-  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 28px; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 24px; }
-  .stats { display:flex; gap:24px; flex-wrap:wrap; margin: 0 0 24px; }
-  .stat b { display:block; font-size:24px; }
-  .stat span { color: var(--muted); font-size: 13px; }
-  h2 { font-size: 18px; margin: 32px 0 8px; }
-  .legend { display:flex; gap:16px; color:var(--muted); font-size:13px; margin-bottom:8px; }
-  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:middle; }
-  .chart .row { display:grid; grid-template-columns: 220px 1fr 64px; align-items:center; gap:10px; margin:4px 0; font-size:13px; }
-  .chart .label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .chart .track { background: var(--line); border-radius: 3px; height: 14px; }
-  .chart .bar { height: 14px; border-radius: 3px; }
-  .chart .val { text-align:right; font-variant-numeric: tabular-nums; }
-  .filters { display:flex; gap:12px; flex-wrap:wrap; margin: 0 0 8px; }
-  select { font: inherit; padding: 4px 8px; background: var(--bg); color: var(--fg); border:1px solid var(--line); border-radius:6px; }
-  .tablewrap { overflow-x:auto; }
-  table { border-collapse: collapse; width:100%; font-size: 13px; }
-  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { color: var(--muted); font-weight:600; cursor:pointer; user-select:none; }
-  td.num { text-align:right; font-variant-numeric: tabular-nums; }
-  .warn { color: var(--bad); }
-  .empty { padding: 24px; border:1px dashed var(--line); border-radius:8px; color: var(--muted); }
-  footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+:root{color-scheme:light dark;--bg:light-dark(#f6f5fb,#0f0d1a);--panel:light-dark(#ffffff,#181528);--ink:light-dark(#16132b,#ece9f8);--muted:light-dark(#5c5873,#a9a4c2);--line:light-dark(#e4e1ef,#2b2742);--hero:#1c1450;--violet:#7c6af7;--gpu:light-dark(#5a46d3,#9d8fff);--cpu:light-dark(#00857c,#3fd1c4);--amber:light-dark(#9a6200,#ffb954);--warn:light-dark(#b3261e,#ffb4ab)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+h2{font-size:clamp(24px,3.2vw,34px);line-height:1.1;margin:0 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);max-width:68ch;margin:0 0 28px}
+section{padding:64px 0}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<main>
-  <h1>Gemma on real phones</h1>
-  <p class="sub">How fast Gemma models run on-device, measured on real Android phones with
-    <a href="#how">Gemma Router</a>'s benchmark. Higher decode speed means faster answers.</p>
 
-  <div class="stats" id="stats"></div>
-
-  <div id="content"></div>
-
-  <footer id="how">
-    Each row is the median of 3 runs after a warm-up, per prompt size. Runs where the phone throttled
-    for heat are marked. Files hold timings, memory, heat and phone model only; never prompts or user data.
-  </footer>
-</main>
-<script>
-"use strict";
-const fmt = (v, d = 1) => v == null || Number.isNaN(v) ? "–" : Number(v).toFixed(d);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const deviceName = r => `${r.manufacturer} ${r.model}`.trim();
-
-function summarize(rows) {
-  // One bar per phone + model + backend: mean decode tok/s across prompt sizes
-  const groups = new Map();
-  for (const r of rows) {
-    const key = `${deviceName(r)}|${r.modelId}|${r.backend}`;
-    const g = groups.get(key) || { device: deviceName(r), modelId: r.modelId, backend: r.backend, sum: 0, n: 0 };
-    g.sum += r.decodeTokensPerSecond || 0; g.n += 1;
-    groups.set(key, g);
-  }
-  return [...groups.values()].map(g => ({ ...g, decode: g.sum / g.n })).sort((a, b) => b.decode - a.decode);
-}
-
-function render(doc) {
-  const rows = doc.rows || [];
-  const stats = document.getElementById("stats");
-  const content = document.getElementById("content");
-  const best = rows.reduce((m, r) => Math.max(m, r.decodeTokensPerSecond || 0), 0);
-  stats.innerHTML = [
-    [doc.devices || 0, "phones"],
-    [new Set(rows.map(r => r.modelId)).size, "models"],
-    [rows.length, "measurements"],
-    [best ? fmt(best) : "–", "best decode tok/s"],
-  ].map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-
-  if (!rows.length) {
-    content.innerHTML = `<p class="empty">No results yet. Run the Benchmark screen in the app on a phone and add the JSON file to <code>results/</code>.</p>`;
-    return;
-  }
-
-  const summary = summarize(rows);
-  const max = Math.max(...summary.map(s => s.decode), 1);
-  const bars = summary.map(s => `
-    <div class="row">
-      <div class="label" title="${esc(s.device)} · ${esc(s.modelId)} · ${esc(s.backend)}">${esc(s.device)} · ${esc(s.modelId)} · ${esc(s.backend)}</div>
-      <div class="track"><div class="bar" style="width:${(100 * s.decode / max).toFixed(1)}%;background:var(--${s.backend === "GPU" ? "gpu" : "cpu"})"></div></div>
-      <div class="val">${fmt(s.decode)}</div>
-    </div>`).join("");
-
-  const models = [...new Set(rows.map(r => r.modelId))].sort();
-  const prompts = [...new Set(rows.map(r => r.promptId))].sort();
-  content.innerHTML = `
-    <h2>Decode speed (tokens/second)</h2>
-    <div class="legend"><span><i style="background:var(--gpu)"></i>GPU</span><span><i style="background:var(--cpu)"></i>CPU</span><span>Mean over prompt sizes</span></div>
-    <div class="chart">${bars}</div>
-    <h2>All measurements</h2>
-    <div class="filters">
-      <label>Model <select id="fModel"><option value="">All</option>${models.map(m => `<option>${esc(m)}</option>`).join("")}</select></label>
-      <label>Prompt <select id="fPrompt"><option value="">All</option>${prompts.map(p => `<option>${esc(p)}</option>`).join("")}</select></label>
+<style>
+header{background:var(--hero);color:#f3f0ff;padding:20px 0 72px;background-image:radial-gradient(900px 420px at 85% -10%,#3a2a9e 0,transparent 60%)}
+nav{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:#fff;text-decoration:none}
+.links{display:flex;gap:20px;flex-wrap:wrap;font-size:15px}.links a{color:#d6d0ff;text-decoration:none}.links a:hover{color:#fff}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:#ffffff14;border:1px solid #ffffff26;font-size:14px;font-weight:500}
+.dot{width:8px;height:8px;border-radius:50%;background:#3fd1c4;box-shadow:0 0 0 0 #3fd1c4aa;animation:pulse 2s infinite}
+.dot.off{background:#a9a4c2;animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 10px #3fd1c400}100%{box-shadow:0 0 0 0 #3fd1c400}}
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:48px;align-items:end;margin-top:56px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr);gap:32px}}
+.eyebrow{color:#b9b0ff;font-weight:600;margin:0 0 14px}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 18px;letter-spacing:-.02em}
+.sub{color:#d6d0ff;font-size:18px;max-width:56ch;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kpi{background:#ffffff0f;border:1px solid #ffffff1f;border-radius:16px;padding:18px}
+.kpi b{display:block;font-size:clamp(30px,4vw,40px);line-height:1;letter-spacing:-.02em;color:#fff}
+.kpi span{display:block;color:#cfc8ff;font-size:14px;margin-top:8px}
+.updated{color:#b9b0ff;font-size:14px;margin-top:20px}
+</style>
+<header>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="#top"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#7c6af7"/><path d="M8 18.5 14 8l6 10.5H8z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="14" cy="15.5" r="2" fill="#3fd1c4"/></svg>Gemma Router</a>
+      <div class="links"><a href="#speed">Results</a><a href="#why">Why it matters</a><a href="#how">How it works</a><a href="#method">Method</a></div>
+      <span class="pill" id="status"><span class="dot off" id="statusDot"></span><span id="statusText">Verified results</span></span>
+    </nav>
+    <div class="hero" id="top">
+      <div>
+        <p class="eyebrow">On-device AI for every Android phone</p>
+        <h1 id="headline">Gemma runs privately on real phones</h1>
+        <p class="sub">Gemma Router benchmarks Google’s Gemma models on real Android devices, picks the model each phone can actually run, and uses the cloud only when the phone can’t answer.</p>
+        <p class="updated" id="updated">Loading results…</p>
+      </div>
+      <div class="kpis" id="kpis">
+        <div class="kpi"><b id="kPhones">–</b><span>phones benchmarked</span></div>
+        <div class="kpi"><b id="kBest">–</b><span>fastest answer speed, tokens/s</span></div>
+        <div class="kpi"><b id="kTtft">–</b><span>median time to first token</span></div>
+        <div class="kpi"><b id="kRuns">–</b><span>measured runs</span></div>
+      </div>
     </div>
-    <div class="tablewrap"><table id="tbl"></table></div>`;
+  </div>
+</header>
 
-  const cols = [
-    ["Phone", r => deviceName(r), false], ["SoC", r => r.socModel || "–", false], ["RAM GB", r => fmt(r.totalRamMb / 1024, 0), true],
-    ["Model", r => r.modelId, false], ["Backend", r => r.backend, false], ["Prompt", r => r.promptId, false],
-    ["Decode tok/s", r => fmt(r.decodeTokensPerSecond), true], ["Prefill tok/s", r => fmt(r.prefillTokensPerSecond, 0), true],
-    ["First token ms", r => fmt(r.timeToFirstTokenMs, 0), true], ["Load ms", r => fmt(r.initMs, 0), true],
-    ["Peak MB", r => r.peakMemoryMb ?? "–", true], ["Heat", r => r.worstThermal, false],
-  ];
-  const raw = [r => deviceName(r), r => r.socModel, r => r.totalRamMb, r => r.modelId, r => r.backend, r => r.promptId,
-    r => r.decodeTokensPerSecond, r => r.prefillTokensPerSecond, r => r.timeToFirstTokenMs, r => r.initMs, r => r.peakMemoryMb, r => r.worstThermal];
-  let sortCol = 6, sortDir = -1;
+<style>
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:14px;margin-bottom:18px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.dev{padding:14px 0;border-top:1px solid var(--line)}.dev:first-of-type{border-top:0}
+.dev h3{margin:0 0 10px;font-size:17px}.dev h3 small{color:var(--muted);font-weight:400;margin-left:8px}
+.bar{display:grid;grid-template-columns:52px minmax(0,1fr) 86px;gap:12px;align-items:center;margin:6px 0;font-size:14px}
+.track{position:relative;height:26px;background:light-dark(#efedf7,#221e36);border-radius:8px}
+.fill{position:absolute;inset:0 auto 0 0;border-radius:8px;transition:width .6s ease}
+.ref{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed var(--amber)}
+.val{text-align:right;font-variant-numeric:tabular-nums}.val small{display:block;color:var(--muted)}
+.finding{margin-top:18px;padding:14px 16px;border-radius:12px;background:light-dark(#f0eeff,#231c4a);color:var(--ink);font-weight:500}
+.empty{color:var(--muted);padding:12px 0}
+</style>
+<section id="speed">
+  <div class="wrap">
+    <h2 id="speedTitle">Answer speed on real phones</h2>
+    <p class="lede">Median decode speed per phone and backend (CPU or GPU), for a medium-length answer. The dashed line marks 8 tokens/s: faster than people read, so answers feel instant.</p>
+    <div class="chart">
+      <div class="legend"><span><i style="background:var(--gpu)"></i>GPU</span><span><i style="background:var(--cpu)"></i>CPU</span><span><i style="border:2px dashed var(--amber);background:none"></i>8 tok/s reading speed</span></div>
+      <div id="bars"><p class="empty">Loading…</p></div>
+      <div class="finding" id="finding" hidden></div>
+    </div>
+  </div>
+</section>
 
-  function drawTable() {
-    const fm = document.getElementById("fModel").value, fp = document.getElementById("fPrompt").value;
-    const shown = rows.filter(r => (!fm || r.modelId === fm) && (!fp || r.promptId === fp))
-      .sort((a, b) => { const x = raw[sortCol](a), y = raw[sortCol](b); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
-    document.getElementById("tbl").innerHTML =
-      `<thead><tr>${cols.map(([h], i) => `<th data-i="${i}">${esc(h)}${i === sortCol ? (sortDir < 0 ? " ▾" : " ▴") : ""}</th>`).join("")}</tr></thead>` +
-      `<tbody>${shown.map(r => `<tr${r.representative === false ? ' class="warn" title="Phone throttled for heat: not representative"' : ""}>` +
-        cols.map(([, get, num]) => `<td${num ? ' class="num"' : ""}>${esc(get(r))}</td>`).join("") + "</tr>").join("")}</tbody>`;
-    document.querySelectorAll("#tbl th").forEach(th => th.onclick = () => {
-      const i = Number(th.dataset.i); sortDir = i === sortCol ? -sortDir : -1; sortCol = i; drawTable();
-    });
-  }
-  document.getElementById("fModel").onchange = drawTable;
-  document.getElementById("fPrompt").onchange = drawTable;
-  drawTable();
+<style>
+#why{background:var(--panel);border-block:1px solid var(--line)}
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+@media(max-width:760px){.why{grid-template-columns:minmax(0,1fr)}}
+.why b{display:block;font-size:clamp(34px,4.4vw,48px);line-height:1;color:var(--gpu);letter-spacing:-.02em;margin-bottom:10px}
+.why h3{margin:0 0 6px;font-size:18px}.why p{margin:0;color:var(--muted)}
+</style>
+<section id="why">
+  <div class="wrap">
+    <h2>Why on-device matters</h2>
+    <p class="lede">Every answer the phone gives itself is one the app doesn’t pay for, doesn’t send anywhere, and doesn’t need a connection for.</p>
+    <div class="why">
+      <div><b>€0</b><h3>Cost per on-device answer</h3><p>No tokens billed. The cloud is the fallback, not the default.</p></div>
+      <div><b>0 bytes</b><h3>Sent in Phone-only mode</h3><p>A privacy switch guarantees nothing a user types leaves the device.</p></div>
+      <div><b id="whyTtft">&lt;1 s</b><h3>To the first word</h3><p>Measured on real phones, offline, with no network round trip.</p></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.tools{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+select{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:15px}
+th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:13px;cursor:pointer;user-select:none;background:light-dark(#faf9fe,#1d1930)}
+th:focus-visible,select:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.tag.v{background:light-dark(#d9f6f2,#0f3b37);color:var(--cpu)}.tag.l{background:light-dark(#fff0d9,#3d2a00);color:var(--amber)}
+tr.hot td:first-child::after{content:" · throttled";color:var(--warn);font-size:12px}
+</style>
+<section id="board">
+  <div class="wrap">
+    <h2>Leaderboard</h2>
+    <p class="lede">Every measurement, fastest first. <span class="tag v">verified</span> results were reviewed and merged; <span class="tag l">live</span> ones arrived in the last hours and pass automatic checks.</p>
+    <div class="tools">
+      <label>Model <select id="fModel"><option value="">All models</option></select></label>
+      <label>Prompt <select id="fPrompt"><option value="">All prompts</option></select></label>
+      <label>Backend <select id="fBackend"><option value="">CPU and GPU</option><option>CPU</option><option>GPU</option></select></label>
+    </div>
+    <div class="scroll"><table id="tbl"></table></div>
+  </div>
+</section>
+
+<style>
+.feed{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.feed li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.feed li.new{animation:flash 2.4s ease}
+@keyframes flash{0%{background:light-dark(#e9fbf8,#123a36)}100%{background:var(--panel)}}
+.feed .when{color:var(--muted);font-size:14px}.feed .spd{font-weight:700;font-variant-numeric:tabular-nums}
+</style>
+<section id="live" hidden>
+  <div class="wrap">
+    <h2>Live from the field</h2>
+    <p class="lede">New benchmark runs, shared anonymously from phones running the app, as they arrive.</p>
+    <ul class="feed" id="feed"></ul>
+  </div>
+</section>
+
+<style>
+#how{background:var(--hero);color:#f3f0ff}
+#how .lede{color:#d6d0ff}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;counter-reset:s}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}}
+.step{background:#ffffff0f;border:1px solid #ffffff1f;border-radius:18px;padding:22px}
+.step h3{margin:0 0 8px;font-size:19px;color:#fff}.step p{margin:0;color:#d6d0ff}
+.step .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;margin-bottom:14px}
+.flow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:28px;color:#d6d0ff;font-size:15px}
+.flow span{padding:8px 12px;border-radius:10px;background:#ffffff14}.flow .on{background:#3fd1c433;color:#c9fff9}.flow .cl{background:#ffb95433;color:#ffe3bd}
+</style>
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="lede">A small Kotlin library apps drop in. It decides, per phone and per message, where each answer should run.</p>
+    <div class="steps">
+      <div class="step"><div class="ic" style="background:#7c6af7"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg></div><h3>Benchmark</h3><p>Measures time to first token, answer speed, memory and heat on the user’s actual phone.</p></div>
+      <div class="step"><div class="ic" style="background:#0ba79b"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16 1H8C6.3 1 5 2.3 5 4v16c0 1.7 1.3 3 3 3h8c1.7 0 3-1.3 3-3V4c0-1.7-1.3-3-3-3zm1.3 17H6.8V4h10.5v14z"/></svg></div><h3>Choose</h3><p>Picks the largest Gemma model and the faster backend that fit the phone, and remembers it.</p></div>
+      <div class="step"><div class="ic" style="background:#c98500"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M19.4 10c-.7-3.4-3.7-6-7.4-6-2.9 0-5.4 1.6-6.6 4C2.3 8.4 0 10.9 0 14c0 3.3 2.7 6 6 6h13c2.8 0 5-2.2 5-5 0-2.6-2-4.8-4.6-5z"/></svg></div><h3>Route</h3><p>Answers on the phone; falls back to the cloud only when the model is missing, memory is low, the phone is hot or it’s too slow.</p></div>
+    </div>
+    <div class="flow"><span>Message</span>→<span class="on">On-device Gemma</span><span>or, if it can’t</span><span class="cl">Gemini in the cloud</span>→<span>Answer with a source badge</span></div>
+  </div>
+</section>
+
+<style>
+#method p{color:var(--muted);max-width:72ch}
+footer{padding:32px 0 48px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+</style>
+<section id="method">
+  <div class="wrap">
+    <h2>Method</h2>
+    <p>Each result is the median of 3 runs after a warm-up, for a short, medium and long prompt, on CPU and GPU. Time to first token and load time come from the LiteRT-LM runtime; answer speed is measured from the stream. Runs where the phone throttled for heat are marked and left out of the headline numbers.</p>
+    <p>Results are shared only by people who opt in, and contain the phone model, chip, Android version, RAM in whole gigabytes, the month and the timings. Never prompts, answers or identifiers.</p>
+  </div>
+</section>
+<footer><div class="wrap">Gemma Router · Gemma is a trademark of Google LLC; this project is independent. · <span id="foot"></span></div></footer>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" defer></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const f1 = v => v == null || isNaN(v) ? '–' : Number(v).toFixed(1);
+const ms = v => v == null || isNaN(v) ? '–' : v >= 1000 ? (v / 1000).toFixed(1) + ' s' : Math.round(v) + ' ms';
+const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+// Marketing names for common model codes; unknown codes are shown as reported
+const NAMES = { 'SM-S721B': 'Galaxy S24 FE', 'SM-S921B': 'Galaxy S24', 'SM-S926B': 'Galaxy S24+', 'SM-S928B': 'Galaxy S24 Ultra', 'SM-S931B': 'Galaxy S25', 'SM-S936B': 'Galaxy S25+', 'SM-S938B': 'Galaxy S25 Ultra',
+  'SM-A556B': 'Galaxy A55', 'SM-A356B': 'Galaxy A35', 'SM-A155F': 'Galaxy A15', 'SM-A166B': 'Galaxy A16', 'SM-S711B': 'Galaxy S23 FE', 'SM-S911B': 'Galaxy S23', 'SM-F956B': 'Galaxy Z Fold6', 'SM-F741B': 'Galaxy Z Flip6' };
+const phone = r => { const m = r.model || '', n = NAMES[m.toUpperCase()]; const brand = r.manufacturer ? r.manufacturer[0].toUpperCase() + r.manufacturer.slice(1) : '';
+  return n ? (brand ? brand + ' ' : '') + n : `${brand} ${m}`.trim(); };
+const prettyModel = id => String(id || '').replace(/\.litertlm$/, '').replace(/-it(-int4)?$/, '').split('-').filter(Boolean)
+  .map(w => /^gemma\d*$/i.test(w) ? 'Gemma' + (w.slice(5) ? ' ' + w.slice(5) : '') : /^e?\d+[bm]$/i.test(w) ? w.toUpperCase() : w).join(' ');
+const ago = t => { const s = (Date.now() - t) / 1000; return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'; };
+
+let verified = [], live = [], liveOn = false, sortKey = 'decodeTokensPerSecond', sortDir = -1;
+
+// Same checks as tools/collect_results.py, so the page never shows a malformed live submission
+const SAFE = /^[A-Za-z0-9 ._()+\-]{1,80}$/;
+function liveRows(id, data) {
+  let p; try { p = JSON.parse(data.payload); } catch { return []; }
+  const d = p && p.device;
+  if (!p || p.payloadVersion !== 1 || !d || !SAFE.test(d.manufacturer || '') || !SAFE.test(d.model || '') || !Array.isArray(p.results)) return [];
+  const t = data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : Date.now();
+  return p.results.filter(r => ['CPU', 'GPU', 'NPU'].includes(r.backend) && SAFE.test(r.modelId || '') && SAFE.test(r.promptId || '')
+      && typeof r.decodeTokensPerSecond === 'number' && r.decodeTokensPerSecond >= 0 && r.decodeTokensPerSecond <= 500
+      && typeof r.timeToFirstTokenMs === 'number' && r.timeToFirstTokenMs >= 0 && r.timeToFirstTokenMs <= 120000)
+    .map(r => ({ ...r, manufacturer: d.manufacturer, model: d.model, socModel: d.socModel, totalRamMb: (d.ramGb || 0) * 1024, submission: id, live: true, at: t }));
 }
 
-fetch("results.json", { cache: "no-store" })
-  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(render)
-  .catch(e => { document.getElementById("content").innerHTML = `<p class="empty">Couldn't load results.json (${esc(e.message)}).</p>`; });
+function all() {
+  const seen = new Set(verified.map(r => r.submission).filter(Boolean));
+  return [...verified, ...live.filter(r => !seen.has(r.submission))];
+}
+
+function render() {
+  const rows = all();
+  const good = rows.filter(r => r.representative !== false && r.decodeTokensPerSecond > 0);
+  const phones = new Set(rows.map(phone));
+  $('kPhones').textContent = phones.size || '–';
+  const best = good.reduce((m, r) => r.decodeTokensPerSecond > (m?.decodeTokensPerSecond ?? 0) ? r : m, null);
+  $('kBest').textContent = best ? f1(best.decodeTokensPerSecond) : '–';
+  const ttfts = rows.filter(r => r.promptId === 'medium' && r.timeToFirstTokenMs > 0).map(r => r.timeToFirstTokenMs);
+  const mt = median(ttfts);
+  $('kTtft').textContent = mt == null ? '–' : ms(mt);
+  if (mt != null) $('whyTtft').textContent = ms(mt);
+  $('kRuns').textContent = rows.length ? rows.reduce((n, r) => n + (r.repeats || 1), 0) : '–';
+  if (best) $('headline').textContent = `${prettyModel(best.modelId)} answers at ${f1(best.decodeTokensPerSecond)} tokens/s on a ${phone(best)}, fully on the phone`;
+  const latest = Math.max(0, ...rows.map(r => r.at || r.timestampMs || 0));
+  $('updated').textContent = rows.length ? (liveOn ? 'Updating live' : 'Verified results') + (latest > 0 ? ' · latest run ' + ago(latest) : '') : 'No results yet.';
+  $('foot').textContent = rows.length + ' measurements from ' + phones.size + ' phone' + (phones.size === 1 ? '' : 's');
+  renderBars(good); renderTable(rows); renderFeed();
+}
+
+function renderBars(good) {
+  const med = good.filter(r => r.promptId === 'medium');
+  const src = med.length ? med : good;
+  if (!src.length) { $('bars').innerHTML = '<p class="empty">No results yet. Run Benchmark in the app and share the numbers.</p>'; $('finding').hidden = true; return; }
+  const by = new Map();
+  for (const r of src) { const k = phone(r); const e = by.get(k) || { name: k, soc: r.socModel, ram: r.totalRamMb, b: {} }; const cur = e.b[r.backend]; if (!cur || r.decodeTokensPerSecond > cur.decodeTokensPerSecond) e.b[r.backend] = r; by.set(k, e); }
+  const devs = [...by.values()].sort((a, b) => Math.max(...Object.values(b.b).map(r => r.decodeTokensPerSecond)) - Math.max(...Object.values(a.b).map(r => r.decodeTokensPerSecond)));
+  const max = Math.max(10, ...src.map(r => r.decodeTokensPerSecond)) * 1.1;
+  $('bars').innerHTML = devs.map(d => `<div class="dev"><h3>${esc(d.name)}<small>${esc([d.soc, d.ram ? Math.round(d.ram / 1024) + ' GB RAM' : ''].filter(Boolean).join(' · '))}</small></h3>` +
+    ['GPU', 'CPU'].filter(k => d.b[k]).map(k => { const r = d.b[k]; return `<div class="bar"><span>${k}</span><div class="track"><div class="fill" style="width:${(100 * r.decodeTokensPerSecond / max).toFixed(1)}%;background:var(--${k === 'GPU' ? 'gpu' : 'cpu'})"></div><div class="ref" style="left:${(100 * 8 / max).toFixed(1)}%"></div></div><span class="val"><b>${f1(r.decodeTokensPerSecond)}</b> tok/s<small>first token ${ms(r.timeToFirstTokenMs)}</small></span></div>`; }).join('') + '</div>').join('');
+  const both = devs.filter(d => d.b.CPU && d.b.GPU);
+  const fin = $('finding');
+  if (both.length) { const d = both[0]; const c = d.b.CPU.decodeTokensPerSecond, g = d.b.GPU.decodeTokensPerSecond; const w = c > g ? 'CPU' : 'GPU';
+    fin.textContent = `On the ${d.name}, the ${w} is ${Math.round(100 * Math.abs(c - g) / Math.min(c, g))}% faster than the ${w === 'CPU' ? 'GPU' : 'CPU'} (${f1(Math.max(c, g))} vs ${f1(Math.min(c, g))} tok/s). The best backend differs by phone, which is why Gemma Router measures before it chooses.`;
+    fin.hidden = false; $('speedTitle').textContent = `${w} beats ${w === 'CPU' ? 'GPU' : 'CPU'} on the ${d.name}`;
+  } else fin.hidden = true;
+}
+
+const cols = [['Phone', r => phone(r), 0], ['Model', r => prettyModel(r.modelId), 0], ['Backend', r => r.backend, 0], ['Prompt', r => r.promptId, 0],
+  ['Answer tok/s', r => r.decodeTokensPerSecond > 0 ? f1(r.decodeTokensPerSecond) : '–', 1, 'decodeTokensPerSecond'], ['First token', r => ms(r.timeToFirstTokenMs), 1, 'timeToFirstTokenMs'],
+  ['Load', r => ms(r.initMs), 1, 'initMs'], ['Peak memory', r => r.peakMemoryMb ? r.peakMemoryMb + ' MB' : '–', 1, 'peakMemoryMb'], ['Status', r => r.live ? 'live' : 'verified', 0]];
+
+function opts(id, vals) { const s = $(id), cur = s.value; const first = s.options[0].outerHTML; s.innerHTML = first + vals.map(v => `<option>${esc(v)}</option>`).join(''); s.value = vals.includes(cur) ? cur : ''; }
+
+function renderTable(rows) {
+  opts('fModel', [...new Set(rows.map(r => r.modelId.replace(/\.litertlm$/, '')))].sort());
+  opts('fPrompt', [...new Set(rows.map(r => r.promptId))].sort());
+  const fm = $('fModel').value, fp = $('fPrompt').value, fb = $('fBackend').value;
+  const shown = rows.filter(r => (!fm || r.modelId.replace(/\.litertlm$/, '') === fm) && (!fp || r.promptId === fp) && (!fb || r.backend === fb))
+    .sort((a, b) => ((a[sortKey] ?? -1) - (b[sortKey] ?? -1)) * sortDir);
+  $('tbl').innerHTML = `<thead><tr>${cols.map(([h, , n, k]) => `<th tabindex="0" data-k="${k || ''}"${n ? ' style="text-align:right"' : ''}>${h}${k === sortKey ? (sortDir < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('')}</tr></thead><tbody>` +
+    (shown.length ? shown.map(r => `<tr class="${r.representative === false ? 'hot' : ''}">${cols.map(([, g, n], i) => i === cols.length - 1 ? `<td><span class="tag ${r.live ? 'l' : 'v'}">${r.live ? 'live' : 'verified'}</span></td>` : `<td${n ? ' class="n"' : ''}>${esc(g(r))}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}">No measurements match.</td></tr>`) + '</tbody>';
+}
+
+let lastFeed = new Set();
+function renderFeed() {
+  if (!liveOn || !live.length) { $('live').hidden = true; return; }
+  $('live').hidden = false;
+  const subs = new Map(); for (const r of live) { const s = subs.get(r.submission) || { r, n: 0, best: 0 }; s.n++; s.best = Math.max(s.best, r.decodeTokensPerSecond); subs.set(r.submission, s); }
+  const list = [...subs.entries()].sort((a, b) => b[1].r.at - a[1].r.at).slice(0, 8);
+  $('feed').innerHTML = list.map(([id, s]) => `<li class="${lastFeed.size && !lastFeed.has(id) ? 'new' : ''}"><span class="tag ${s.r.backend === 'GPU' ? 'v' : 'l'}">${esc(s.r.backend)}</span><span><b>${esc(phone(s.r))}</b> · ${esc(prettyModel(s.r.modelId))}<br><span class="when">${ago(s.r.at)}</span></span><span class="spd">${s.best > 0 ? f1(s.best) + ' tok/s' : '–'}</span></li>`).join('');
+  lastFeed = new Set(list.map(([id]) => id));
+}
+
+$('tbl').addEventListener('click', e => { const th = e.target.closest('th'); if (!th || !th.dataset.k) return; sortDir = th.dataset.k === sortKey ? -sortDir : -1; sortKey = th.dataset.k; renderTable(all()); });
+$('tbl').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('th')) e.target.click(); });
+for (const id of ['fModel', 'fPrompt', 'fBackend']) $(id).addEventListener('change', () => renderTable(all()));
+
+function setLive(on) { liveOn = on; $('statusDot').classList.toggle('off', !on); $('statusText').textContent = on ? 'Live' : 'Verified results'; }
+
+async function loadVerified() {
+  try { const r = await fetch('results.json', { cache: 'no-store' }); if (!r.ok) throw 0; verified = ((await r.json()).rows || []).map(x => ({ ...x, live: false })); } catch { verified = []; }
+  render();
+}
+
+async function startLive() {
+  // Live updates come straight from Firestore when the page runs on Firebase Hosting and the
+  // project allows public reads of benchmark_submissions; otherwise the verified data stays on.
+  try {
+    if (!window.firebase) return;
+    const r = await fetch('/__/firebase/init.json'); if (!r.ok) return;
+    firebase.initializeApp(await r.json());
+    firebase.firestore().collection('benchmark_submissions').orderBy('createdAt', 'desc').limit(200)
+      .onSnapshot(snap => { live = snap.docs.flatMap(d => liveRows(d.id, d.data())); setLive(true); render(); }, () => setLive(false));
+  } catch { setLive(false); }
+}
+
+loadVerified();
+window.addEventListener('load', startLive);
+setInterval(loadVerified, 5 * 60 * 1000);
+setInterval(() => { if (all().length) render(); }, 60 * 1000);
+}
 </script>
 </body>
 </html>

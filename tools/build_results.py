@@ -27,6 +27,8 @@ def load_rows(results_dir: pathlib.Path) -> list:
             device = r.get("device") or {}
             row.update({k: device.get(k) for k in DEVICE_FIELDS})
             row["source"] = path.name
+            row["submission"] = data.get("submission")  # Firestore id for community results (dedupes the live feed)
+            row["origin"] = data.get("source", "maintainer")
             rows.append(row)
     # Fastest decode first, so the table reads as a ranking
     rows.sort(key=lambda r: -(r.get("decodeTokensPerSecond") or 0))
