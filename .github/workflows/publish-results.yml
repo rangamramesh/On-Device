@@ -1,0 +1,52 @@
+name: Publish results page
+
+# After results reach main (e.g. a merged "Community benchmark results" PR), rebuild the
+# results data and deploy site/results/ to Firebase Hosting: https://<project-id>.web.app
+# Needs FIREBASE_SERVICE_ACCOUNT with the "Firebase Hosting Admin" role (docs/results-page.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "results/**"
+      - "site/results/**"
+      - "tools/build_results.py"
+      - "firebase.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-results
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build results data
+        run: |
+          python3 -m unittest discover -s tools
+          python3 tools/build_results.py
+      - name: Read Firebase project
+        id: project
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then echo "No FIREBASE_SERVICE_ACCOUNT secret: skipping deploy"; exit 0; fi
+          echo "id=$(python3 -c 'import json,os;print(json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])["project_id"])')" >> "$GITHUB_OUTPUT"
+      - name: Deploy to Firebase Hosting
+        if: steps.project.outputs.id != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ steps.project.outputs.id }}
+          channelId: live
+      - name: Page address
+        if: steps.project.outputs.id != ''
+        run: echo "Live at https://${{ steps.project.outputs.id }}.web.app" >> "$GITHUB_STEP_SUMMARY"
