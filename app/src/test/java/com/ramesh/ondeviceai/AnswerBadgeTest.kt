@@ -7,23 +7,35 @@ import com.ramesh.gemmarouter.router.FallbackReason
 import com.ramesh.ondeviceai.data.ChatMessage
 import com.ramesh.ondeviceai.data.Role
 import com.ramesh.ondeviceai.data.answerBadge
+import com.ramesh.ondeviceai.data.answerReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AnswerBadgeTest {
     @Test
-    fun `badge names the source and the fallback reason`() {
-        assertEquals("On-device", answerBadge(AnswerSource.ON_DEVICE, null))
-        assertEquals("Cloud", answerBadge(AnswerSource.CLOUD, null))
-        assertEquals("Cloud · low memory", answerBadge(AnswerSource.CLOUD, FallbackReason.LOW_MEMORY))
-        assertEquals("On-device · cloud failed", answerBadge(AnswerSource.ON_DEVICE, FallbackReason.CLOUD_ERROR))
+    fun `badge only says where the answer came from`() {
+        assertEquals("On device", answerBadge(AnswerSource.ON_DEVICE, null))
+        assertEquals("Cloud", answerBadge(AnswerSource.CLOUD, FallbackReason.LOW_MEMORY))
+        assertEquals("On device", answerBadge(AnswerSource.ON_DEVICE, FallbackReason.CLOUD_ERROR))
         assertNull(answerBadge(null, null))
     }
 
     @Test
-    fun `every fallback reason has a label`() {
-        FallbackReason.entries.forEach { assertEquals(true, answerBadge(AnswerSource.CLOUD, it)!!.startsWith("Cloud · ")) }
+    fun `tapping the badge explains why`() {
+        assertEquals(
+            "Answered in the cloud (Gemini) because the model on this phone reads text only, not images.",
+            answerReason(AnswerSource.CLOUD, FallbackReason.IMAGE_NOT_SUPPORTED),
+        )
+        FallbackReason.entries.forEach { assertEquals(true, answerReason(AnswerSource.CLOUD, it)!!.startsWith("Answered in the cloud")) }
+        assertEquals(true, answerReason(AnswerSource.ON_DEVICE, null)!!.contains("Nothing left the phone"))
+    }
+
+    @Test
+    fun `phone-only image error says what to do`() {
+        val e = com.ramesh.gemmarouter.router.NoRouteException(FallbackReason.IMAGE_NOT_SUPPORTED, policy = com.ramesh.gemmarouter.router.RoutingPolicy.ON_DEVICE_ONLY)
+        assertEquals(true, com.ramesh.ondeviceai.ui.errorText(e).startsWith("The model on this phone reads text only"))
+        assertEquals("boom", com.ramesh.ondeviceai.ui.errorText(IllegalStateException("boom")))
     }
 
     @Test

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -255,12 +256,23 @@ private fun ModelRow(
 ) {
     val context = LocalContext.current
     val state by remember(spec.id) { ModelDownloads.observe(context, spec) }.collectAsState(DownloadState.NotStarted)
-    val openTermsOrPage = {
-        if (spec.requiresLicenseAcceptance && !termsAccepted) onAskTerms()
-        else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/${spec.huggingFaceRepo}")))
-    }
     val highlighted = badge != null
     val dimmed = tooBigReason != null && state !is DownloadState.Done
+    var showInfo by remember { mutableStateOf(false) }
+    if (showInfo) {
+        ModelInfoSheet(
+            spec = spec,
+            fit = tooBigReason ?: if (badge != null) "Recommended: the best model that fits this phone" else "Runs on this phone",
+            status = when {
+                state is DownloadState.Done && inUse -> "Downloaded · in use by the chat"
+                state is DownloadState.Done -> "Downloaded"
+                state is DownloadState.Running || state is DownloadState.Queued -> "Downloading"
+                else -> "Not downloaded"
+            },
+            onOpen = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
+            onDismiss = { showInfo = false },
+        )
+    }
     OutlinedCard(
         colors = CardDefaults.outlinedCardColors(
             containerColor = if (highlighted) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
@@ -271,20 +283,22 @@ private fun ModelRow(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.clickable(onClick = openTermsOrPage)) {
+                Box(Modifier.clickable { showInfo = true }) {
                     IconTile(AppIcons.Memory, size = 40, container = MaterialTheme.colorScheme.secondaryContainer, content = MaterialTheme.colorScheme.onSecondaryContainer, circle = true)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     badge?.let {
                         Text(
                             it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary, maxLines = 1,
                             modifier = Modifier.background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
-                    Text(spec.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.clickable(onClick = openTermsOrPage))
+                    Text(spec.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.clickable { showInfo = true })
                     Text(modelDetails(spec), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { modelCapabilities(spec).forEach { CapabilityChip(it) } }
                     tooBigReason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
+                IconButton(onClick = { showInfo = true }) { Icon(AppIcons.Info, "Details about ${spec.displayName}") }
             }
             when (val s = state) {
                 is DownloadState.Running -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -337,9 +351,51 @@ internal fun modelSize(spec: ModelSpec): String {
     return if (mb >= 1000) String.format(java.util.Locale.ROOT, "%.1f GB", spec.sizeBytes / 1e9) else "$mb MB"
 }
 
-/** "584 MB · needs 6 GB RAM · text" / "2.6 GB · needs 8 GB RAM · text + images" */
+/** What the app can send to the model today. Audio and video come later, when the app can attach them. */
+internal fun modelCapabilities(spec: ModelSpec): List<String> = if (spec.supportsImages) listOf("Text", "Image") else listOf("Text")
+
+@Composable
+private fun CapabilityChip(label: String) = Text(
+    label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
+    modifier = Modifier.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
+)
+
+/** Details sheet behind the card's info button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelInfoSheet(spec: ModelSpec, fit: String, status: String, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(spec.displayName, style = MaterialTheme.typography.headlineSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { modelCapabilities(spec).forEach { CapabilityChip(it) } }
+            modelInfoRows(spec, fit, status).forEach { (label, value) ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(value, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onOpen(spec.licenseUrl) }) { Text("Model terms") }
+                TextButton(onClick = { onOpen("https://huggingface.co/${spec.huggingFaceRepo}") }) { Text("Hugging Face page") }
+            }
+        }
+    }
+}
+
+/** Label/value rows for the details sheet. */
+internal fun modelInfoRows(spec: ModelSpec, fit: String, status: String): List<Pair<String, String>> = listOf(
+    "Works with" to if (spec.supportsImages) "Text and images. Answers stay on the phone." else "Text only. Questions with images are answered in the cloud.",
+    "On this phone" to fit,
+    "Status" to status,
+    "Download size" to modelSize(spec),
+    "Memory needed" to "Phones with ${spec.minRamGb} GB RAM or more",
+    "Licence" to spec.license,
+    "File" to spec.fileName,
+)
+
+/** "584 MB · needs 6 GB RAM" */
 internal fun modelDetails(spec: ModelSpec): String {
-    return "${modelSize(spec)} · needs ${spec.minRamGb} GB RAM · ${if (spec.supportsImages) "text + images" else "text"}"
+    return "${modelSize(spec)} · needs ${spec.minRamGb} GB RAM"
 }
 
 /** "41% · 240 of 584 MB" */

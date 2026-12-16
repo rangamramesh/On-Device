@@ -62,8 +62,13 @@ class RedesignTest {
         assertEquals("Copied model", modelDisplayName("model.litertlm"))
         assertEquals("Gemma 3 1B", modelDisplayName("Gemma 3 1B"))
         val spec = ModelSpec("g", "Gemma 4 E2B", "o/r", "a".repeat(40), "f.litertlm", 2_588_147_712, null, 8, true, "Gemma Terms of Use", "https://ai.google.dev/gemma/terms", true)
-        assertEquals("2.6 GB · needs 8 GB RAM · text + images", modelDetails(spec))
-        assertEquals("584 MB · needs 6 GB RAM · text", modelDetails(spec.copy(sizeBytes = 584_417_280, minRamGb = 6, supportsImages = false)))
+        assertEquals("2.6 GB · needs 8 GB RAM", modelDetails(spec))
+        assertEquals("584 MB · needs 6 GB RAM", modelDetails(spec.copy(sizeBytes = 584_417_280, minRamGb = 6, supportsImages = false)))
+        assertEquals(listOf("Text", "Image"), com.ramesh.ondeviceai.benchmark.modelCapabilities(spec))
+        assertEquals(listOf("Text"), com.ramesh.ondeviceai.benchmark.modelCapabilities(spec.copy(supportsImages = false)))
+        val rows = com.ramesh.ondeviceai.benchmark.modelInfoRows(spec.copy(supportsImages = false), "Runs on this phone", "Downloaded").toMap()
+        assertEquals("Text only. Questions with images are answered in the cloud.", rows["Works with"])
+        assertEquals("Phones with 8 GB RAM or more", rows["Memory needed"])
         assertEquals("41% · 240 of 584 MB", downloadStatus(240_000_000, 584_417_280))
     }
 

@@ -1,5 +1,11 @@
 package com.ramesh.ondeviceai.ui.components
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -48,6 +54,7 @@ import com.ramesh.gemmarouter.router.AnswerSource
 import com.ramesh.ondeviceai.data.ChatMessage
 import com.ramesh.ondeviceai.data.Role
 import com.ramesh.ondeviceai.data.answerBadge
+import com.ramesh.ondeviceai.data.answerReason
 import com.ramesh.ondeviceai.ui.theme.AppIcons
 
 /**
@@ -81,7 +88,17 @@ fun MessageBubble(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Gemma", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 answerBadge(message.source, message.fallbackReason)?.let {
-                    SourceBadge(it, isCloud = message.source == AnswerSource.CLOUD)
+                    var showWhy by remember { mutableStateOf(false) }
+                    SourceBadge(it, isCloud = message.source == AnswerSource.CLOUD, onClick = { showWhy = true })
+                    if (showWhy) {
+                        AlertDialog(
+                            onDismissRequest = { showWhy = false },
+                            icon = { Icon(if (message.source == AnswerSource.CLOUD) AppIcons.Cloud else AppIcons.PhoneAndroid, null) },
+                            title = { Text(if (message.source == AnswerSource.CLOUD) "Answered in the cloud" else "Answered on this phone") },
+                            text = { Text(answerReason(message.source, message.fallbackReason).orEmpty()) },
+                            confirmButton = { TextButton(onClick = { showWhy = false }) { Text("OK") } },
+                        )
+                    }
                 }
             }
         }
@@ -130,12 +147,14 @@ fun MessageBubble(
  * Icon + text, so the meaning never depends on colour alone.
  */
 @Composable
-fun SourceBadge(text: String, isCloud: Boolean, modifier: Modifier = Modifier) {
+fun SourceBadge(text: String, isCloud: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val bg = if (isCloud) colors.tertiaryContainer else colors.secondaryContainer
     val fg = if (isCloud) colors.onTertiaryContainer else colors.onSecondaryContainer
     Row(
-        modifier = modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 8.dp, vertical = 2.dp)
+        modifier = modifier.clip(RoundedCornerShape(50))
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Why", onClick = onClick) else Modifier)
+            .background(bg).padding(horizontal = 8.dp, vertical = 2.dp)
             .semantics { contentDescription = "Answer source: $text" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -80,6 +80,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
 
     /** Set once the model file is resolved; until then the router treats it as missing. */
     @Volatile private var modelFileExists = false
+    /** The loaded model reads images; when it doesn't, image questions go straight to the cloud. */
+    @Volatile private var modelSupportsImages = false
 
     /** On-device when it can, else cloud: no model, low memory, heat, timeout or engine error (T19). */
     private val router = GemmaRouter(
@@ -88,6 +90,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         memory = AndroidAvailableMemory(application),
         thermal = AndroidThermalReader(application),
         isModelDownloaded = { modelFileExists },
+        supportsImages = { modelSupportsImages },
         policy = RoutingPolicyStore.load(application),
     )
     private val repository = AiRepository(engine, router)
@@ -198,6 +201,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
             BackgroundBenchmarks.yieldToUser(context) // a background benchmark never holds up the chat
             val model = ModelFiles.resolve(context)
             modelFileExists = File(model.path).exists()
+            modelSupportsImages = model.supportsImages
             _uiState.update { it.copy(modelLabel = modelDisplayName(model.name), backendLabel = "") }
             
             // Load persistent history
@@ -329,7 +333,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
                 updateMessage(placeholderId) { it.copy(isStreaming = false) }
                 throw e
             } catch (e: Exception) {
-                updateMessage(placeholderId) { it.copy(text = e.localizedMessage ?: "Something went wrong.", isStreaming = false, isError = true) }
+                updateMessage(placeholderId) { it.copy(text = errorText(e), isStreaming = false, isError = true) }
                 _uiState.update { it.copy(isGenerating = false) }
             }
         }
@@ -364,3 +368,16 @@ internal fun modelDisplayName(name: String): String =
 /** Text for text-to-speech: drops the [Option] buttons, which shouldn't be read aloud. */
 internal fun speakableText(response: String): String =
     response.replace(Regex("\\[(.*?)\\]"), "").trim()
+
+/** Plain-language error for the chat; explains why neither the phone nor the cloud could answer. */
+internal fun errorText(e: Throwable): String = when {
+    e is com.ramesh.gemmarouter.router.NoRouteException && e.reason == com.ramesh.gemmarouter.router.FallbackReason.IMAGE_NOT_SUPPORTED &&
+        e.policy == com.ramesh.gemmarouter.router.RoutingPolicy.ON_DEVICE_ONLY ->
+        "The model on this phone reads text only, and Phone-only mode keeps your photo on the phone. Download an image model (Gemma 4 E2B or Gemma 3n E2B) in Models, or allow the cloud for this question."
+    e is com.ramesh.gemmarouter.router.NoRouteException && e.policy == com.ramesh.gemmarouter.router.RoutingPolicy.ON_DEVICE_ONLY ->
+        "Can't answer on this phone because ${com.ramesh.ondeviceai.data.fallbackWhy(e.reason)}, and Phone-only mode is on."
+    e is com.ramesh.gemmarouter.router.NoRouteException ->
+        "Can't answer on this phone because ${com.ramesh.ondeviceai.data.fallbackWhy(e.reason)}, and the cloud isn't available right now."
+    else -> e.localizedMessage ?: "Something went wrong."
+}
+

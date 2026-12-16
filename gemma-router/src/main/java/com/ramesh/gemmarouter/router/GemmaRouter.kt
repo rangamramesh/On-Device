@@ -52,6 +52,8 @@ enum class FallbackReason {
     CLOUD_UNAVAILABLE,
     /** [RoutingPolicy.PREFER_CLOUD] but the cloud call failed before answering. */
     CLOUD_ERROR,
+    /** The message has an image and the model on the phone reads text only. */
+    IMAGE_NOT_SUPPORTED,
 }
 
 /** One step of a routed answer: [text] is the whole answer so far. */
@@ -108,6 +110,8 @@ class GemmaRouter(
     private val thermal: ThermalReader = ThermalReader { ThermalLevel.NONE },
     private val config: RouterConfig = RouterConfig(),
     private val isModelDownloaded: () -> Boolean = { true },
+    /** Whether the loaded model reads images; when false, messages with images skip the phone. */
+    private val supportsImages: () -> Boolean = { true },
     /** Can be changed at any time; applies from the next answer. */
     @Volatile var policy: RoutingPolicy = RoutingPolicy.PREFER_ON_DEVICE,
 ) {
@@ -131,10 +135,14 @@ class GemmaRouter(
 
     private fun cloudReady() = cloud?.isAvailable() == true
 
+    /** [preCheck] for this message: an image the model can't read rules the phone out before anything else. */
+    fun preCheck(prompt: Prompt): FallbackReason? =
+        if (prompt.images.isNotEmpty() && !supportsImages()) FallbackReason.IMAGE_NOT_SUPPORTED else preCheck()
+
     fun generate(prompt: Prompt): Flow<RoutedChunk> = flow {
         when (val policy = policy) {
             RoutingPolicy.PREFER_ON_DEVICE -> {
-                val skip = preCheck()
+                val skip = preCheck(prompt)
                 if (skip != null) {
                     Log.i(TAG, "Routing to cloud: $skip")
                     emitCloud(prompt, skip, null)
@@ -145,7 +153,7 @@ class GemmaRouter(
                 emitCloud(prompt, failure.first, failure.second)
             }
             RoutingPolicy.ON_DEVICE_ONLY -> {
-                preCheck()?.let { throw NoRouteException(it, policy = policy) }
+                preCheck(prompt)?.let { throw NoRouteException(it, policy = policy) }
                 val failure = emitOnDevice(prompt, null) ?: return@flow
                 throw NoRouteException(failure.first, failure.second, policy)
             }
@@ -157,7 +165,7 @@ class GemmaRouter(
                     tag = FallbackReason.CLOUD_ERROR
                     Log.w(TAG, "Cloud failed before answering; trying on-device", cloudFailure)
                 }
-                preCheck()?.let { throw NoRouteException(it, cloudFailure, policy) }
+                preCheck(prompt)?.let { throw NoRouteException(it, cloudFailure, policy) }
                 val failure = emitOnDevice(prompt, tag) ?: return@flow
                 throw NoRouteException(failure.first, failure.second, policy)
             }
