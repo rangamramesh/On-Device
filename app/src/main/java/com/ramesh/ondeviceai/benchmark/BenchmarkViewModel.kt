@@ -17,6 +17,8 @@ import com.ramesh.gemmarouter.firebase.FirestoreResultUploader
 import com.ramesh.gemmarouter.models.PrefsStore
 import android.util.Log
 import com.ramesh.gemmarouter.device.DeviceProfiler
+import com.ramesh.ondeviceai.background.BackgroundBenchmarks
+import com.ramesh.ondeviceai.background.EngineGuard
 import com.ramesh.ondeviceai.data.ModelFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +48,8 @@ data class BenchmarkUiState(
     /** The user chose to share automatically after every run. */
     val alwaysShare: Boolean = false,
     val share: ShareStatus = ShareStatus.Idle,
+    /** Benchmarks run by themselves when the phone is idle. On by default. */
+    val backgroundEnabled: Boolean = true,
 ) {
     /** False when the phone throttled for heat during any run: numbers are lower than normal. */
     val representative: Boolean get() = results.all { it.isRepresentative }
@@ -61,7 +65,11 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
     private val consent = SharingConsent(PrefsStore(application, "gemma_router_sharing"))
 
     private val _uiState = MutableStateFlow(
-        initialState(application).copy(shareAvailable = uploader != null, alwaysShare = consent.isOptedIn)
+        initialState(application).copy(
+            shareAvailable = uploader != null,
+            alwaysShare = consent.isOptedIn,
+            backgroundEnabled = com.ramesh.ondeviceai.background.BackgroundStore(application).enabled,
+        )
     )
     val uiState: StateFlow<BenchmarkUiState> = _uiState.asStateFlow()
 
@@ -84,6 +92,7 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(isRunning = true, status = "Running on $backend…", results = emptyList(), savedFile = null) }
 
         job = viewModelScope.launch(Dispatchers.Default) {
+            EngineGuard.benchmarkRunning.set(true)
             try {
                 val model = ModelFiles.resolve(app)
                 val config = InferenceConfig(
@@ -102,6 +111,8 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isRunning = false, status = "Failed: ${e.localizedMessage}") }
+            } finally {
+                EngineGuard.benchmarkRunning.set(false)
             }
         }
     }
@@ -124,10 +135,19 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Turns background benchmarks on or off. */
+    fun setBackground(on: Boolean) {
+        BackgroundBenchmarks.setEnabled(getApplication(), on)
+        _uiState.update { it.copy(backgroundEnabled = on) }
+    }
+
     /** Standing consent: share automatically after every run. Off by default. */
     fun setAlwaysShare(on: Boolean) {
         consent.isOptedIn = on
         _uiState.update { it.copy(alwaysShare = on) }
+        val app = getApplication<Application>()
+        com.ramesh.ondeviceai.background.BackgroundStore(app).consentAsked = true
+        if (on) BackgroundBenchmarks.enqueueSync(app) // send background results that were waiting
         if (on && _uiState.value.results.isNotEmpty() && _uiState.value.share == ShareStatus.Idle) shareAnonymously()
     }
 
@@ -165,7 +185,7 @@ private fun initialState(app: Application): BenchmarkUiState {
     return BenchmarkUiState(
         deviceSummary = profile?.summary().orEmpty(),
         deviceName = profile?.let { "${it.info.manufacturer} ${it.info.model}" }.orEmpty(),
-        deviceDetails = profile?.let { listOfNotNull(it.info.socModel, "${(it.info.totalRamMb + 512) / 1024} GB RAM", "Android API ${it.info.androidSdk}").joinToString(" · ") }.orEmpty(),
+        deviceDetails = profile?.let { listOfNotNull(it.info.socModel, "${com.ramesh.gemmarouter.device.marketedRamGb(it.info.totalRamMb)} GB RAM", "Android API ${it.info.androidSdk}").joinToString(" · ") }.orEmpty(),
         deviceAdvice = profile?.let { "${it.tier.name.lowercase().replaceFirstChar(Char::uppercase)} tier · GPU ${if (it.gpuLikelyUsable) "usable" else "not usable"}" }.orEmpty(),
         modelLabel = model?.let { if (it.name == "model.litertlm") "Copied model" else it.name }.orEmpty(),
     )

@@ -69,6 +69,7 @@ import com.ramesh.ondeviceai.data.ChatMessage
 import com.ramesh.ondeviceai.data.Role
 import com.ramesh.ondeviceai.ui.AiViewModel
 import com.ramesh.ondeviceai.ui.UiState
+import com.ramesh.ondeviceai.ui.components.ShareQuestionCard
 import com.ramesh.ondeviceai.ui.components.BannerKind
 import com.ramesh.ondeviceai.ui.components.CenteredState
 import com.ramesh.ondeviceai.ui.components.Composer
@@ -159,6 +160,7 @@ private fun ChatPane(viewModel: AiViewModel, uiState: UiState, showMenu: Boolean
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
                 }
+                ShareQuestionCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         },
         bottomBar = {

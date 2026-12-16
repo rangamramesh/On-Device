@@ -120,7 +120,25 @@ fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewMode
                         Icon(AppIcons.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Share JSON")
                     }
                 }
+                BackgroundCard(state.backgroundEnabled, onChange = viewModel::setBackground)
             }
+        }
+    }
+}
+
+/** Setting: benchmark the model in use when the phone is idle. */
+@Composable
+private fun BackgroundCard(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Benchmark in the background", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Measures your model when the phone is idle and the battery isn’t low. Takes a few minutes, stops when you use the phone, never downloads or changes your model.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = enabled, onCheckedChange = onChange)
         }
     }
 }
