@@ -112,7 +112,7 @@ fun MessageBubble(
                 .combinedClickable(onClick = {}, onLongClick = onLongPress, onLongClickLabel = "Copy message"),
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                message.image?.let { bmp ->
+                message.image?.takeIf { !it.isRecycled }?.let { bmp ->
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "Attached image",
