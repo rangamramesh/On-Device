@@ -73,4 +73,22 @@ class BackgroundPlanTest {
         assertTrue(shareQuestionText("Gemma 3 1B", 30.8).startsWith("Gemma 3 1B wrote about 23 words a second on this phone."))
         assertTrue(shareQuestionText("model.litertlm", 7.5).startsWith("Your model wrote about 6 words a second"))
     }
+
+    @Test
+    fun `status card says what happened in plain words`() {
+        val now = 10L * 60 * 60 * 1000
+        val never = com.ramesh.ondeviceai.background.statusLines(0, "", null, 0, false, 0, null, now)
+        assertTrue(never.lines[0].second.startsWith("Not yet"))
+        assertEquals("Off. Results stay on this phone.", never.lines[1].second)
+        assertFalse(never.canShare)
+
+        val waiting = com.ramesh.ondeviceai.background.statusLines(now - 12 * 60_000, "Gemma 3 1B · CPU · about 23 words a second", null, 1, false, 0, null, now)
+        assertEquals("12 min ago · Gemma 3 1B · CPU · about 23 words a second", waiting.lines[0].second)
+        assertTrue(waiting.lines[1].second.startsWith("1 result waiting"))
+        assertTrue(waiting.canShare)
+
+        val failed = com.ramesh.ondeviceai.background.statusLines(now - 3 * 3_600_000, "Gemma 3n E2B · CPU", "out of memory", 0, true, now - 60_000, null, now)
+        assertEquals(true, failed.lines[0].third)
+        assertEquals("Sent to Firebase 1 min ago", failed.lines.last().second)
+    }
 }

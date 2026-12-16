@@ -13,7 +13,6 @@ import com.ramesh.gemmarouter.EngineState
 import com.ramesh.gemmarouter.InferenceConfig
 import com.ramesh.gemmarouter.InferenceEngine
 import com.ramesh.gemmarouter.LiteRtEngine
-import com.ramesh.gemmarouter.loadWithCpuFallback
 import com.ramesh.gemmarouter.benchmark.AndroidThermalReader
 import com.ramesh.gemmarouter.benchmark.ResourceMonitor
 import com.ramesh.gemmarouter.cloud.CloudProvider
@@ -26,6 +25,7 @@ import android.util.Log
 import com.ramesh.ondeviceai.engine.AiTokenizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlinx.coroutines.Job
@@ -61,6 +61,8 @@ data class UiState(
     val modelLabel: String = "",
     /** Backend the model loaded on ("GPU" / "CPU"); empty until loaded. */
     val backendLabel: String = "",
+    /** Set when the model is paused because it crashed the app while loading. */
+    val loadNotice: String? = null,
 ) {
     /** The cloud can be used for the next answer. */
     val cloudUsable: Boolean get() = cloudAvailable && routingPolicy != RoutingPolicy.ON_DEVICE_ONLY
@@ -208,21 +210,54 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
             val history = ChatHistoryManager.loadMessages(context)
             _uiState.update { it.copy(messages = history, contextPressure = AiTokenizer.getContextPressure(history)) }
 
-            // GPU first; phones whose GPU can't run the model fall back to CPU (T25)
-            val outcome = engine.loadWithCpuFallback(
-                InferenceConfig(
-                    modelPath = model.path,
-                    backend = ComputeBackend.GPU,
-                    // Only for models with a vision encoder: setting it on a text-only model breaks loading
-                    visionBackend = if (model.supportsImages) ComputeBackend.GPU else null,
-                    maxTokens = 2048,
-                    cacheDir = context.cacheDir.path,
-                    collectStats = true, // logs timing and token rates after each answer (T07)
-                )
-            )
-            if (outcome.fellBackToCpu) Log.w("AiViewModel", "GPU failed, running on CPU: ${outcome.failures}")
-            _uiState.update { it.copy(backendLabel = outcome.backend?.name ?: "") }
+            // GPU first, CPU if the GPU fails (T25). A load that crashed the whole app last time is
+            // skipped, so a model too big for the phone can't make the app close on every start.
+            val guard = LoadGuard.forDevice(context)
+            guard.recordCrashIfAny()
+            val plan = if (File(model.path).exists()) guard.backendsToTry(model.path, gpuFirst = true) else listOf(ComputeBackend.GPU)
+            if (plan.isEmpty()) {
+                val msg = pausedModelMessage(modelDisplayName(model.name))
+                _uiState.update { it.copy(engineState = EngineState.Error(msg), loadNotice = msg, backendLabel = "") }
+                return@launch
+            }
+            _uiState.update { it.copy(loadNotice = null) }
+            var loadedOn: ComputeBackend? = null
+            for (backend in plan) {
+                if (loadedOn != null) break
+                guard.begin(model.path, backend)
+                try {
+                    engine.load(
+                        InferenceConfig(
+                            modelPath = model.path,
+                            backend = backend,
+                            // Only for models with a vision encoder: setting it on a text-only model breaks loading
+                            visionBackend = if (model.supportsImages) backend else null,
+                            maxTokens = 2048,
+                            cacheDir = context.cacheDir.path, // compiled GPU programs are kept here, so later starts are faster
+                            collectStats = true, // logs timing and token rates after each answer (T07)
+                        ),
+                    )
+                } finally {
+                    guard.end()
+                }
+                val state = engine.state.value
+                if (state == EngineState.Ready) loadedOn = backend
+                else {
+                    Log.w("AiViewModel", "$backend load failed: $state")
+                    if ((state as? EngineState.Error)?.message?.startsWith("Model not found") == true) break
+                    if (backend != plan.last()) engine.close()
+                }
+            }
+            _uiState.update { it.copy(backendLabel = loadedOn?.name ?: "") }
         }
+    }
+
+    /** Forgets that the model crashed the app before and loads it again. */
+    fun retryLoad(context: Context) {
+        val path = ModelFiles.resolve(context).path
+        LoadGuard.forDevice(context).forget(path)
+        engine.close()
+        initEngine(context)
     }
 
     /** Frees the model's memory, e.g. before the benchmark loads its own copy. */
@@ -247,6 +282,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
 
     fun toggleImageOptions() =
         _uiState.update { it.copy(showImageOptions = !it.showImageOptions) }
+
+    /** Closes the photo sheet. Not a toggle: picking a photo already closed it, and toggling reopened it. */
+    fun hideImageOptions() =
+        _uiState.update { it.copy(showImageOptions = false) }
 
     fun clearImage() =
         _uiState.update { it.copy(selectedImage = null) }
@@ -308,6 +347,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         generationJob = viewModelScope.launch(Dispatchers.IO) {
             var finalResponse = ""
             try {
+                // Sent while the model is still starting: wait for it rather than send to the cloud
+                if (engine.state.value is EngineState.Loading) {
+                    kotlinx.coroutines.withTimeoutOrNull(180_000) { engine.state.first { it !is EngineState.Loading } }
+                }
                 repository.sendRouted(text, userMessage.image)
                     .collect { chunk ->
                         val response = chunk.text
