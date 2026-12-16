@@ -39,6 +39,19 @@ class AnswerBadgeTest {
     }
 
     @Test
+    fun `photos are never saved in the history, and old files with one still load without it`() {
+        assertEquals(true, java.lang.reflect.Modifier.isTransient(ChatMessage::class.java.getDeclaredField("image").modifiers))
+        val gson = Gson()
+        val type = object : TypeToken<List<ChatMessage>>() {}.type
+        // Saved by an older version: a Bitmap's fields written as JSON. Reading it back used to crash the app when drawn.
+        val old: List<ChatMessage> = gson.fromJson(
+            """[{"id":"1","role":"USER","text":"what is this?","image":{"mNativePtr":123456,"mWidth":10,"mHeight":10},"timestamp":1,"isStreaming":false}]""", type,
+        )
+        assertNull(old.single().image)
+        assertEquals("what is this?", old.single().text)
+    }
+
+    @Test
     fun `source survives the saved history, and old history without it still loads`() {
         val gson = Gson()
         val type = object : TypeToken<List<ChatMessage>>() {}.type
