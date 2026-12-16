@@ -79,7 +79,9 @@ class LiteRtEngine(
                     newEngine.initialize()
                     newEngine.createConversation(config.toConversationConfig())
                 } catch (e: Throwable) {
-                    newEngine.close()
+                    // close() itself throws "Engine is not initialized" when initialize() failed;
+                    // that must not replace the real reason
+                    closeQuietly("half-initialised engine") { newEngine.close() }
                     throw e
                 }
                 synchronized(lock) {
@@ -183,8 +185,8 @@ class LiteRtEngine(
     }
 
     private fun closeNative() = synchronized(lock) {
-        conversation?.close()
-        engine?.close()
+        conversation?.let { c -> closeQuietly("conversation") { c.close() } }
+        engine?.let { e -> closeQuietly("engine") { e.close() } }
         conversation = null
         engine = null
         config = null
@@ -193,6 +195,11 @@ class LiteRtEngine(
 
     private companion object {
         const val TAG = "LiteRtEngine"
+
+        /** Clean-up must never throw over the error that caused it. */
+        inline fun closeQuietly(what: String, block: () -> Unit) {
+            try { block() } catch (e: Exception) { Log.w(TAG, "Ignoring error while closing $what: ${e.message}") }
+        }
     }
 }
 

@@ -89,6 +89,26 @@ class BackgroundStore(private val store: KeyValueStore) {
         get() = store.get("pending_model").orEmpty()
         set(v) = store.put("pending_model", v.ifEmpty { null })
 
+    /** Last background run, for the status card: when, what, and the error if it failed. */
+    val lastRunMs: Long get() = store.get("last_run_ms")?.toLongOrNull() ?: 0
+    val lastRunSummary: String get() = store.get("last_run").orEmpty()
+    val lastRunError: String? get() = store.get("last_run_error")
+
+    fun recordRun(atMs: Long, summary: String, error: String?) {
+        store.put("last_run_ms", atMs.toString())
+        store.put("last_run", summary)
+        store.put("last_run_error", error)
+    }
+
+    /** Last upload to Firebase: when it worked, or why it failed. */
+    val lastSyncMs: Long get() = store.get("last_sync_ms")?.toLongOrNull() ?: 0
+    val lastSyncError: String? get() = store.get("last_sync_error")
+
+    fun recordSync(atMs: Long, error: String?) {
+        if (error == null) store.put("last_sync_ms", atMs.toString())
+        store.put("last_sync_error", error)
+    }
+
     /** A just-downloaded model to measure before the one in use; cleared once it's measured. */
     var priorityModelPath: String
         get() = store.get("priority_model").orEmpty()
@@ -117,70 +137,73 @@ class BackgroundStore(private val store: KeyValueStore) {
 }
 
 /**
- * Background benchmarks: measure the model the user already has, when the phone is idle (not in
- * use, screen off) and the battery isn't low. They never change the user's model and never
- * download anything. Results are shared only with the user's consent.
+ * Background benchmarks: measure each downloaded model once (again after an app or Android update,
+ * or after 30 days), CPU then GPU, while our chat isn't using a model, the battery isn't low and the
+ * phone isn't hot. The app may be closed. They never change the user's model and never download
+ * anything. Results are shared only with the user's consent.
  */
 object BackgroundBenchmarks {
     private const val PERIODIC = "background-benchmark"
     private const val NEXT = "background-benchmark-next"
     private const val SYNC = "background-benchmark-sync"
     private const val TAG = "BackgroundBenchmarks"
-    /** One-time runs (after a download, or the second backend), which give way when the user opens the chat. */
+    /** One-time runs, stopped (and re-queued) when the user opens the chat. */
     private const val ONCE_TAG = "background-benchmark-once"
-    internal const val KEY_IMMEDIATE = "immediate"
+    /** How long to wait before trying again while the chat uses the model, or the phone is warm. */
+    private const val RETRY_MINUTES = 15L
 
-    private fun idleConstraints() = Constraints.Builder()
-        .setRequiresDeviceIdle(true)
+    private fun constraints() = Constraints.Builder()
         .setRequiresBatteryNotLow(true)
         .setRequiresStorageNotLow(true)
         .build()
 
-    /** Right away, as long as the battery isn't low. */
-    private fun soonConstraints() = Constraints.Builder()
-        .setRequiresBatteryNotLow(true)
-        .setRequiresStorageNotLow(true)
-        .build()
-
-    private fun onceRequest(immediate: Boolean) = OneTimeWorkRequestBuilder<BackgroundBenchmarkWorker>()
-        .setConstraints(if (immediate) soonConstraints() else idleConstraints())
-        .setInputData(androidx.work.workDataOf(KEY_IMMEDIATE to immediate))
+    private fun onceRequest() = OneTimeWorkRequestBuilder<BackgroundBenchmarkWorker>()
+        .setConstraints(constraints())
+        .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MINUTES, TimeUnit.MINUTES)
         .addTag(ONCE_TAG)
         .build()
 
-    /**
-     * Work to chain after [spec]'s download: measure the new model as soon as it's on the phone,
-     * instead of waiting for an idle moment. Null when background benchmarks are off.
-     */
+    /** Work to chain after [spec]'s download: measure the new model as soon as it's on the phone. Null when turned off. */
     fun afterDownload(context: Context, spec: com.ramesh.gemmarouter.models.ModelSpec): androidx.work.OneTimeWorkRequest? {
         val store = BackgroundStore(context)
         if (!store.enabled) return null
         store.priorityModelPath = com.ramesh.gemmarouter.models.ModelDownloads.file(context, spec).path
-        return onceRequest(immediate = true)
+        return onceRequest()
     }
 
     /**
-     * The user wants the model (chat or a manual benchmark): stop one-time background runs and
-     * wait briefly for their model to be freed. Unfinished work resumes at the next idle moment.
+     * The user wants the model (chat or a manual benchmark): stop a running background benchmark,
+     * wait for its model to be freed, and queue it again. The new run waits while the chat holds
+     * the model and tries again every [RETRY_MINUTES] minutes.
      */
     suspend fun yieldToUser(context: Context) {
-        WorkManager.getInstance(context).cancelAllWorkByTag(ONCE_TAG)
+        val wm = WorkManager.getInstance(context)
+        val wasRunning = EngineGuard.benchmarkRunning.get()
+        wm.cancelAllWorkByTag(ONCE_TAG)
         kotlinx.coroutines.withTimeoutOrNull(10_000) {
             while (EngineGuard.benchmarkRunning.get()) kotlinx.coroutines.delay(100)
         }
+        if (wasRunning || BackgroundStore(context).priorityModelPath.isNotEmpty()) enqueueNext(context)
     }
 
     /** Call at start-up and when the setting changes. */
     fun apply(context: Context) {
         val wm = WorkManager.getInstance(context)
         if (BackgroundStore(context).enabled) {
+            // Daily check: cheap when nothing changed, measures again after an app or Android update
             wm.enqueueUniquePeriodicWork(
-                PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<BackgroundBenchmarkWorker>(1, TimeUnit.DAYS).setConstraints(idleConstraints()).build(),
+                PERIODIC, ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<BackgroundBenchmarkWorker>(1, TimeUnit.DAYS)
+                    .setConstraints(constraints())
+                    .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MINUTES, TimeUnit.MINUTES)
+                    .build(),
             )
+            // And one check now, so an update is measured soon (KEEP: don't reset one already waiting)
+            wm.enqueueUniqueWork(NEXT, ExistingWorkPolicy.KEEP, onceRequest())
         } else {
             wm.cancelUniqueWork(PERIODIC)
             wm.cancelUniqueWork(NEXT)
+            wm.cancelAllWorkByTag(ONCE_TAG)
         }
     }
 
@@ -189,9 +212,9 @@ object BackgroundBenchmarks {
         apply(context)
     }
 
-    /** Measures the other backend next: right away after a download, otherwise at the next idle moment. */
-    internal fun enqueueNext(context: Context, immediate: Boolean) {
-        WorkManager.getInstance(context).enqueueUniqueWork(NEXT, ExistingWorkPolicy.REPLACE, onceRequest(immediate))
+    /** Queues a background benchmark as soon as possible, e.g. the other backend, or "Run now". */
+    fun enqueueNext(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(NEXT, ExistingWorkPolicy.REPLACE, onceRequest())
     }
 
     /** Uploads saved results once there is a connection. */
@@ -246,8 +269,9 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
         val ctx = applicationContext
         val store = BackgroundStore(ctx)
         if (!store.enabled) return Result.success()
-        if (EngineGuard.busy) { BackgroundBenchmarks.log("skip: a model is already loaded"); return Result.success() }
-        if (tooWarm(ctx)) { BackgroundBenchmarks.log("skip: phone is warm"); return Result.success() }
+        // Waiting is not failing: try again in a while, without counting an attempt
+        if (EngineGuard.busy) { BackgroundBenchmarks.log("waiting: the chat is using a model"); return Result.retry() }
+        if (tooWarm(ctx)) { BackgroundBenchmarks.log("waiting: phone is warm"); return Result.retry() }
 
         val target = pickModel(ctx, store) ?: return Result.success() // nothing downloaded: never download in the background
         val (model, round0) = target
@@ -255,14 +279,15 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
         var round = round0
         val backend = BackgroundPlan.next(round, profile.gpuLikelyUsable) ?: run { store.setRound(model.path, round); return Result.success() }
 
-        // Counted before running, so a backend the system keeps cutting short is eventually skipped
+        // Counted before running, so a backend that keeps failing (or keeps being cut short) is given up on
         round = round.copy(attempts = round.attempts + 1)
         store.setRound(model.path, round)
         if (round.attempts > BackgroundPlan.MAX_ATTEMPTS) {
             store.setRound(model.path, round.finish(backend))
-            return Result.success()
+            return next(ctx, store, model.path, profile.gpuLikelyUsable)
         }
 
+        BackgroundBenchmarks.log("measuring ${model.name} on $backend (attempt ${round.attempts})")
         EngineGuard.benchmarkRunning.set(true)
         val results = try {
             BenchmarkRunner.forDevice(ctx).run(
@@ -274,27 +299,39 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
                 ),
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e // the phone is in use again: stop quietly, try at the next idle moment
+            throw e // the user opened the chat: yieldToUser queues this again
         } catch (e: Exception) {
-            BackgroundBenchmarks.log("failed on $backend: ${e.message}")
-            store.setRound(model.path, round.finish(backend)) // e.g. GPU can't run this model: don't retry every day
-            return Result.success()
+            val msg = e.message ?: e.javaClass.simpleName
+            BackgroundBenchmarks.log("failed on $backend: $msg")
+            store.recordRun(System.currentTimeMillis(), "${model.name} · $backend", error = msg)
+            return if (round.attempts >= BackgroundPlan.MAX_ATTEMPTS) {
+                store.setRound(model.path, round.finish(backend)) // e.g. GPU can't run this model: stop trying
+                next(ctx, store, model.path, profile.gpuLikelyUsable)
+            } else {
+                Result.retry()
+            }
         } finally {
             EngineGuard.benchmarkRunning.set(false)
         }
 
-        // Numbers from a hot phone aren't typical: keep the round open and try again another time
-        if (!results.all { it.isRepresentative }) return Result.success()
+        // Numbers from a hot phone aren't typical: try again later
+        if (!results.all { it.isRepresentative }) {
+            store.recordRun(System.currentTimeMillis(), "${model.name} · $backend", error = "Phone got too warm; will try again later")
+            return Result.retry()
+        }
 
         save(ctx, results, backend)
-        val after = round.finish(backend)
-        store.setRound(model.path, after)
+        store.setRound(model.path, round.finish(backend))
+        val best = results.maxOf { it.decodeTokensPerSecond }
+        store.recordRun(System.currentTimeMillis(), "${model.name} · $backend · about ${BackgroundPlan.wordsPerSecond(best)} words a second", error = null)
         queueForSharing(ctx, store, results, model.name)
-        if (BackgroundPlan.next(after, profile.gpuLikelyUsable) != null) {
-            BackgroundBenchmarks.enqueueNext(ctx, immediate = inputData.getBoolean(BackgroundBenchmarks.KEY_IMMEDIATE, false))
-        } else if (model.path == store.priorityModelPath) {
-            store.priorityModelPath = "" // the new model is fully measured
-        }
+        return next(ctx, store, model.path, profile.gpuLikelyUsable)
+    }
+
+    /** Queues the other backend if this model still needs it; clears the "new model" mark when done. */
+    private fun next(ctx: Context, store: BackgroundStore, path: String, gpu: Boolean): Result {
+        if (BackgroundPlan.next(store.round(path), gpu) != null) BackgroundBenchmarks.enqueueNext(ctx)
+        else if (path == store.priorityModelPath) store.priorityModelPath = ""
         return Result.success()
     }
 
@@ -346,14 +383,70 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
 class ResultSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        val store = BackgroundStore(ctx)
         if (!SharingConsent(PrefsStore(ctx, "gemma_router_sharing")).isOptedIn) return Result.success()
-        val uploader = runCatching { FirestoreResultUploader.ifConfigured(ctx) }.getOrNull() ?: return Result.success()
+        val uploader = runCatching { FirestoreResultUploader.ifConfigured(ctx) }.getOrNull()
+            ?: run { store.recordSync(System.currentTimeMillis(), "Sharing isn't set up in this build"); return Result.success() }
         for (file in BackgroundBenchmarks.pendingPayloads(ctx)) {
-            val ok = runCatching { uploader.upload(file.readText()) }.onFailure { BackgroundBenchmarks.log("upload failed: ${it.message}") }.isSuccess
-            if (!ok) return if (runAttemptCount < 5) Result.retry() else Result.failure()
-            file.delete()
+            val failure = runCatching { uploader.upload(file.readText()) }.exceptionOrNull()
+            if (failure != null) {
+                BackgroundBenchmarks.log("upload failed: ${failure.message}")
+                store.recordSync(System.currentTimeMillis(), (failure.message ?: "Upload failed") + if (runAttemptCount < 5) "; will retry" else "")
+                return if (runAttemptCount < 5) Result.retry() else Result.failure()
+            }
+            file.delete() // only after Firebase confirmed it
         }
-        BackgroundStore(ctx).apply { pendingBestTokensPerSecond = 0.0; pendingModel = "" }
+        store.recordSync(System.currentTimeMillis(), null)
+        store.apply { pendingBestTokensPerSecond = 0.0; pendingModel = "" }
         return Result.success()
+    }
+}
+
+/** What the Benchmark screen's status card shows. */
+data class BackgroundStatus(val lines: List<Triple<String, String, Boolean>>, val canShare: Boolean)
+
+fun backgroundStatus(context: Context): BackgroundStatus {
+    val store = BackgroundStore(context)
+    val shared = SharingConsent(PrefsStore(context, "gemma_router_sharing")).isOptedIn
+    return statusLines(
+        lastRunMs = store.lastRunMs, lastRun = store.lastRunSummary, lastRunError = store.lastRunError,
+        pending = BackgroundBenchmarks.pendingPayloads(context).size, shared = shared,
+        lastSyncMs = store.lastSyncMs, lastSyncError = store.lastSyncError, nowMs = System.currentTimeMillis(),
+    )
+}
+
+/** Pure, unit-tested: the status card's rows. */
+internal fun statusLines(
+    lastRunMs: Long, lastRun: String, lastRunError: String?,
+    pending: Int, shared: Boolean,
+    lastSyncMs: Long, lastSyncError: String?, nowMs: Long,
+): BackgroundStatus {
+    val rows = mutableListOf<Triple<String, String, Boolean>>()
+    rows += if (lastRunMs == 0L) Triple("Last run", "Not yet. Starts after a model download or with “Run now”.", false)
+    else if (lastRunError != null) Triple("Last run", "${whenText(lastRunMs, nowMs)} · $lastRun · $lastRunError", true)
+    else Triple("Last run", "${whenText(lastRunMs, nowMs)} · $lastRun", false)
+    rows += Triple(
+        "Sharing",
+        when {
+            !shared && pending > 0 -> "$pending result${if (pending == 1) "" else "s"} waiting. Nothing is sent until you tap Share."
+            !shared -> "Off. Results stay on this phone."
+            pending > 0 -> "$pending result${if (pending == 1) "" else "s"} waiting for the internet"
+            else -> "On. New results are sent automatically."
+        },
+        false,
+    )
+    if (lastSyncError != null) rows += Triple("Last upload", lastSyncError, true)
+    else if (lastSyncMs > 0) rows += Triple("Last upload", "Sent to Firebase ${whenText(lastSyncMs, nowMs)}", false)
+    return BackgroundStatus(rows, canShare = !shared && pending > 0)
+}
+
+/** "just now", "12 min ago", "3 h ago", "2 days ago" */
+internal fun whenText(atMs: Long, nowMs: Long): String {
+    val min = (nowMs - atMs) / 60_000
+    return when {
+        min < 1 -> "just now"
+        min < 60 -> "$min min ago"
+        min < 24 * 60 -> "${min / 60} h ago"
+        else -> "${min / (24 * 60)} days ago"
     }
 }

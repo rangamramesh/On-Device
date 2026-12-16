@@ -35,7 +35,7 @@ class RedesignTest {
         assertEquals("Gemma 3 1B · GPU", statusLine(ready))
         assertEquals("Gemma 3 1B · GPU · phone only", statusLine(ready.copy(routingPolicy = RoutingPolicy.ON_DEVICE_ONLY)))
         assertEquals("Generating…", statusLine(ready.copy(isGenerating = true)))
-        assertEquals("Loading Gemma 3 1B…", statusLine(ready.copy(engineState = EngineState.Loading)))
+        assertEquals("Starting Gemma 3 1B…", statusLine(ready.copy(engineState = EngineState.Loading)))
         assertEquals("No model on this phone", statusLine(UiState(engineState = EngineState.Error("Model not found at: /x"))))
         assertEquals("Model failed to load", statusLine(UiState(engineState = EngineState.Error("Engine init failed: boom"))))
         assertEquals("Cloud fallback · Gemini", statusLine(UiState(engineState = EngineState.Error("Model not found"), cloudAvailable = true)))
@@ -45,9 +45,9 @@ class RedesignTest {
     fun `sending needs a ready engine or a usable cloud, and no answer in progress`() {
         assertTrue(canSend(UiState(engineState = EngineState.Ready)))
         assertFalse(canSend(UiState(engineState = EngineState.Ready, isGenerating = true)))
-        assertFalse(canSend(UiState(engineState = EngineState.Loading)))
+        assertTrue(canSend(UiState(engineState = EngineState.Loading))) // waits for the model
         assertTrue(canSend(UiState(engineState = EngineState.Loading, cloudAvailable = true)))
-        assertFalse(canSend(UiState(engineState = EngineState.Loading, cloudAvailable = true, routingPolicy = RoutingPolicy.ON_DEVICE_ONLY)))
+        assertTrue(canSend(UiState(engineState = EngineState.Loading, cloudAvailable = true, routingPolicy = RoutingPolicy.ON_DEVICE_ONLY)))
     }
 
     @Test

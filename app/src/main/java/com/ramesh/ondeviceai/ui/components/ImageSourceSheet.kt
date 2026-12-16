@@ -148,9 +148,31 @@ private fun ImageOptionRow(
 }
 
 // Helpers
+
+/** Longest side of a picked photo; plenty for the model, and a 50 MP photo no longer fills memory. */
+internal const val MAX_IMAGE_SIDE = 1536
+
+/** Power-of-two step so the decoded photo is at most about [maxSide] pixels on its longest side. */
+internal fun sampleSizeFor(width: Int, height: Int, maxSide: Int = MAX_IMAGE_SIDE): Int {
+    var sample = 1
+    while (maxOf(width, height) / (sample * 2) >= maxSide) sample *= 2
+    return sample
+}
+
+/** Decodes the photo already scaled down (and turned upright on Android 9+). */
 private fun Uri.toBitmap(context: Context): Bitmap? = runCatching {
-    @Suppress("DEPRECATION")
-    MediaStore.Images.Media.getBitmap(context.contentResolver, this)
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, this)) { decoder, info, _ ->
+            val s = sampleSizeFor(info.size.width, info.size.height)
+            decoder.setTargetSize(info.size.width / s, info.size.height / s)
+            decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE // the model and JPEG encoder need readable pixels
+        }
+    } else {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(this)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight) }
+        context.contentResolver.openInputStream(this)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+    }
 }.getOrNull()
 
 private fun createTempImageUri(context: Context): Uri {

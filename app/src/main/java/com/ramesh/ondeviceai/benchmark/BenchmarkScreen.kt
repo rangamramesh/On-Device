@@ -1,6 +1,9 @@
 package com.ramesh.ondeviceai.benchmark
 
-import androidx.activity.compose.BackHandler
+import com.ramesh.ondeviceai.background.BackgroundBenchmarks
+import com.ramesh.ondeviceai.background.backgroundStatus
+import androidx.compose.runtime.mutableIntStateOf
+androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -126,19 +129,37 @@ fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewMode
     }
 }
 
-/** Setting: benchmark the model in use when the phone is idle. */
+/** Setting plus status: background benchmark on/off, last run, results waiting to share, last upload. */
 @Composable
 private fun BackgroundCard(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) } // re-reads the status after a button press
+    val status = remember(tick, enabled) { backgroundStatus(context) }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Benchmark in the background", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Measures your model when the phone is idle and the battery isn’t low. Takes a few minutes, stops when you use the phone, never downloads or changes your model.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Benchmark in the background", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Measures each downloaded model once (again after updates), when the chat isn’t using it and the battery isn’t low. Works with the app closed, never downloads or changes your model.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = enabled, onCheckedChange = onChange)
             }
-            Switch(checked = enabled, onCheckedChange = onChange)
+            if (enabled) {
+                status.lines.forEach { (label, value, isError) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(value, style = MaterialTheme.typography.bodyMedium, color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (status.canShare) FilledTonalButton(onClick = { BackgroundBenchmarks.acceptSharing(context); tick++ }) { Text("Share anonymously") }
+                    TextButton(onClick = { BackgroundBenchmarks.enqueueNext(context); tick++ }) { Text("Run now") }
+                    TextButton(onClick = { tick++ }) { Text("Refresh") }
+                }
+            }
         }
     }
 }

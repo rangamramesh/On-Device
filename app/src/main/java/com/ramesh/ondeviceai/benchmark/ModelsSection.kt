@@ -157,7 +157,10 @@ fun ModelsSection() {
                 TextButton(onClick = {
                     askDelete = null
                     scope.launch {
-                        withContext(Dispatchers.IO) { ModelDownloads.delete(context, spec) }
+                        withContext(Dispatchers.IO) {
+                            ModelDownloads.delete(context, spec)
+                            com.ramesh.ondeviceai.data.LoadGuard.forDevice(context).forget(ModelDownloads.file(context, spec).path)
+                        }
                         inUse = runCatching { ModelFiles.resolve(context).name }.getOrDefault("")
                         refresh++
                     }

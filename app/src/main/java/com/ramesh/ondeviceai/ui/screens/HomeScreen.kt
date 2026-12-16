@@ -162,6 +162,14 @@ private fun ChatPane(viewModel: AiViewModel, uiState: UiState, showMenu: Boolean
                     )
                 }
                 ShareQuestionCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                // Model paused after crashing the app; answers come from the cloud meanwhile
+                if (uiState.loadNotice != null && uiState.cloudUsable) {
+                    InfoBanner(
+                        BannerKind.Warning, uiState.loadNotice,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        actionLabel = "Models", onAction = onOpenModels,
+                    )
+                }
             }
         },
         bottomBar = {
@@ -218,8 +226,8 @@ private fun ChatPane(viewModel: AiViewModel, uiState: UiState, showMenu: Boolean
                     }
                 }
                 engine is EngineState.Loading -> CenteredState(
-                    AppIcons.AutoAwesome, "Getting Gemma ready",
-                    "Loading ${uiState.modelLabel.ifEmpty { "the model" }} into memory. This takes a few seconds the first time.",
+                    AppIcons.AutoAwesome, "Starting ${uiState.modelLabel.ifEmpty { "the model" }}",
+                    "The model is already on your phone; it's being loaded into memory, as on every app start. You can type your question now and it's answered as soon as it's ready.",
                     modifier = Modifier.align(Alignment.Center),
                 ) { LinearProgressIndicator(Modifier.width(240.dp)) }
                 engine is EngineState.Error && !uiState.cloudUsable && engine.message.startsWith("Model not found") -> CenteredState(
@@ -234,7 +242,7 @@ private fun ChatPane(viewModel: AiViewModel, uiState: UiState, showMenu: Boolean
                     modifier = Modifier.align(Alignment.Center),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { viewModel.initEngine(context) }) { Text("Retry") }
+                        FilledTonalButton(onClick = { viewModel.retryLoad(context) }) { Text("Retry") }
                         TextButton(onClick = onOpenModels) { Text("Manage models") }
                     }
                 }
@@ -255,7 +263,7 @@ private fun ChatPane(viewModel: AiViewModel, uiState: UiState, showMenu: Boolean
                     }
                 }
             }
-            ImageSourceSheet(visible = uiState.showImageOptions, onImageSelected = viewModel::setSelectedImage, onDismiss = { viewModel.toggleImageOptions() })
+            ImageSourceSheet(visible = uiState.showImageOptions, onImageSelected = viewModel::setSelectedImage, onDismiss = viewModel::hideImageOptions)
         }
     }
 }
@@ -266,7 +274,7 @@ internal fun statusLine(s: UiState): String {
     val privacy = if (s.routingPolicy == RoutingPolicy.ON_DEVICE_ONLY) " · phone only" else ""
     return when (val e = s.engineState) {
         is EngineState.Ready -> if (s.isGenerating) "Generating…" else "$model · ${s.backendLabel.ifEmpty { "on-device" }}$privacy"
-        is EngineState.Loading -> "Loading $model…"
+        is EngineState.Loading -> "Starting $model…"
         is EngineState.Error -> when {
             s.cloudUsable -> "Cloud fallback · Gemini"
             e.message.startsWith("Model not found") -> "No model on this phone"
@@ -276,7 +284,8 @@ internal fun statusLine(s: UiState): String {
     }
 }
 
-internal fun canSend(s: UiState): Boolean = !s.isGenerating && (s.engineState is EngineState.Ready || s.cloudUsable)
+internal fun canSend(s: UiState): Boolean =
+    !s.isGenerating && (s.engineState is EngineState.Ready || s.engineState is EngineState.Loading || s.cloudUsable)
 
 @Composable
 private fun DrawerContent(
