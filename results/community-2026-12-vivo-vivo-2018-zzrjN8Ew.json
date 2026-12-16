@@ -1,0 +1,75 @@
+{
+ "schemaVersion": 1,
+ "source": "community",
+ "submission": "zzrjN8Ew64vAp6pb63Fy",
+ "month": "2026-12",
+ "libraryVersion": "app-1.0",
+ "results": [
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "GPU",
+   "promptId": "short",
+   "repeats": 3,
+   "initMs": 13994.6,
+   "timeToFirstTokenMs": 1731.6,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 0.0,
+   "peakMemoryMb": 3027,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "device": {
+    "manufacturer": "vivo",
+    "model": "vivo 2018",
+    "socModel": null,
+    "androidSdk": 30,
+    "totalRamMb": 7168,
+    "abi": "unknown"
+   }
+  },
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "GPU",
+   "promptId": "medium",
+   "repeats": 3,
+   "initMs": 13994.6,
+   "timeToFirstTokenMs": 1897.7,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 6.1,
+   "peakMemoryMb": 2836,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "device": {
+    "manufacturer": "vivo",
+    "model": "vivo 2018",
+    "socModel": null,
+    "androidSdk": 30,
+    "totalRamMb": 7168,
+    "abi": "unknown"
+   }
+  },
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "GPU",
+   "promptId": "long",
+   "repeats": 3,
+   "initMs": 13994.6,
+   "timeToFirstTokenMs": 11164.1,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 6.1,
+   "peakMemoryMb": 2682,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "device": {
+    "manufacturer": "vivo",
+    "model": "vivo 2018",
+    "socModel": null,
+    "androidSdk": 30,
+    "totalRamMb": 7168,
+    "abi": "unknown"
+   }
+  }
+ ]
+}

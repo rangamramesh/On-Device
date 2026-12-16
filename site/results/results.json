@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "devices": 1,
+ "devices": 2,
  "rows": [
   {
    "modelId": "gemma3-1b-it-int4.litertlm",
@@ -20,7 +20,9 @@
    "socModel": "s5e9945",
    "androidSdk": 37,
    "totalRamMb": 7168,
-   "source": "community-2026-12-samsung-sm-s721b-GJ47tbD4.json"
+   "source": "community-2026-12-samsung-sm-s721b-GJ47tbD4.json",
+   "submission": "GJ47tbD4JIx2oYib8Omf",
+   "origin": "community"
   },
   {
    "modelId": "gemma3-1b-it-int4.litertlm",
@@ -40,7 +42,9 @@
    "socModel": "s5e9945",
    "androidSdk": 37,
    "totalRamMb": 7168,
-   "source": "community-2026-12-samsung-sm-s721b-GJ47tbD4.json"
+   "source": "community-2026-12-samsung-sm-s721b-GJ47tbD4.json",
+   "submission": "GJ47tbD4JIx2oYib8Omf",
+   "origin": "community"
   },
   {
    "modelId": "gemma3-1b-it-int4.litertlm",
@@ -60,7 +64,9 @@
    "socModel": "s5e9945",
    "androidSdk": 37,
    "totalRamMb": 7168,
-   "source": "community-2026-12-samsung-sm-s721b-CvRtCsBl.json"
+   "source": "community-2026-12-samsung-sm-s721b-CvRtCsBl.json",
+   "submission": "CvRtCsBlnOotyU3Ltr3x",
+   "origin": "community"
   },
   {
    "modelId": "gemma3-1b-it-int4.litertlm",
@@ -80,7 +86,97 @@
    "socModel": "s5e9945",
    "androidSdk": 37,
    "totalRamMb": 7168,
-   "source": "community-2026-12-samsung-sm-s721b-CvRtCsBl.json"
+   "source": "community-2026-12-samsung-sm-s721b-CvRtCsBl.json",
+   "submission": "CvRtCsBlnOotyU3Ltr3x",
+   "origin": "community"
+  },
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "CPU",
+   "promptId": "long",
+   "repeats": 3,
+   "initMs": 772.0,
+   "timeToFirstTokenMs": 11334.7,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 7.7,
+   "peakMemoryMb": 2552,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "manufacturer": "vivo",
+   "model": "vivo 2018",
+   "socModel": null,
+   "androidSdk": 30,
+   "totalRamMb": 7168,
+   "source": "community-2026-12-vivo-vivo-2018-1qtwiR1I.json",
+   "submission": "1qtwiR1IOt8DCWsi0IUd",
+   "origin": "community"
+  },
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "CPU",
+   "promptId": "medium",
+   "repeats": 3,
+   "initMs": 772.0,
+   "timeToFirstTokenMs": 1528.3,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 7.5,
+   "peakMemoryMb": 2490,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "manufacturer": "vivo",
+   "model": "vivo 2018",
+   "socModel": null,
+   "androidSdk": 30,
+   "totalRamMb": 7168,
+   "source": "community-2026-12-vivo-vivo-2018-1qtwiR1I.json",
+   "submission": "1qtwiR1IOt8DCWsi0IUd",
+   "origin": "community"
+  },
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "GPU",
+   "promptId": "medium",
+   "repeats": 3,
+   "initMs": 13994.6,
+   "timeToFirstTokenMs": 1897.7,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 6.1,
+   "peakMemoryMb": 2836,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "manufacturer": "vivo",
+   "model": "vivo 2018",
+   "socModel": null,
+   "androidSdk": 30,
+   "totalRamMb": 7168,
+   "source": "community-2026-12-vivo-vivo-2018-zzrjN8Ew.json",
+   "submission": "zzrjN8Ew64vAp6pb63Fy",
+   "origin": "community"
+  },
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "GPU",
+   "promptId": "long",
+   "repeats": 3,
+   "initMs": 13994.6,
+   "timeToFirstTokenMs": 11164.1,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 6.1,
+   "peakMemoryMb": 2682,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "manufacturer": "vivo",
+   "model": "vivo 2018",
+   "socModel": null,
+   "androidSdk": 30,
+   "totalRamMb": 7168,
+   "source": "community-2026-12-vivo-vivo-2018-zzrjN8Ew.json",
+   "submission": "zzrjN8Ew64vAp6pb63Fy",
+   "origin": "community"
   },
   {
    "modelId": "gemma3-1b-it-int4.litertlm",
@@ -100,7 +196,9 @@
    "socModel": "s5e9945",
    "androidSdk": 37,
    "totalRamMb": 7168,
-   "source": "community-2026-12-samsung-sm-s721b-CvRtCsBl.json"
+   "source": "community-2026-12-samsung-sm-s721b-CvRtCsBl.json",
+   "submission": "CvRtCsBlnOotyU3Ltr3x",
+   "origin": "community"
   },
   {
    "modelId": "gemma3-1b-it-int4.litertlm",
@@ -120,7 +218,53 @@
    "socModel": "s5e9945",
    "androidSdk": 37,
    "totalRamMb": 7168,
-   "source": "community-2026-12-samsung-sm-s721b-GJ47tbD4.json"
+   "source": "community-2026-12-samsung-sm-s721b-GJ47tbD4.json",
+   "submission": "GJ47tbD4JIx2oYib8Omf",
+   "origin": "community"
+  },
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "CPU",
+   "promptId": "short",
+   "repeats": 3,
+   "initMs": 772.0,
+   "timeToFirstTokenMs": 957.2,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 0.0,
+   "peakMemoryMb": 2508,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "manufacturer": "vivo",
+   "model": "vivo 2018",
+   "socModel": null,
+   "androidSdk": 30,
+   "totalRamMb": 7168,
+   "source": "community-2026-12-vivo-vivo-2018-1qtwiR1I.json",
+   "submission": "1qtwiR1IOt8DCWsi0IUd",
+   "origin": "community"
+  },
+  {
+   "modelId": "gemma3-1b-it-int4.litertlm",
+   "backend": "GPU",
+   "promptId": "short",
+   "repeats": 3,
+   "initMs": 13994.6,
+   "timeToFirstTokenMs": 1731.6,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 0.0,
+   "peakMemoryMb": 3027,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "manufacturer": "vivo",
+   "model": "vivo 2018",
+   "socModel": null,
+   "androidSdk": 30,
+   "totalRamMb": 7168,
+   "source": "community-2026-12-vivo-vivo-2018-zzrjN8Ew.json",
+   "submission": "zzrjN8Ew64vAp6pb63Fy",
+   "origin": "community"
   }
  ]
 }
