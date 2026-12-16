@@ -11,7 +11,12 @@ data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
     val role: Role,
     val text: String,
-    val image: Bitmap? = null,
+    /**
+     * Shown in the chat while the app is open, but never saved: Gson can't store a Bitmap, and
+     * a Bitmap read back from the history file has no pixels and crashes the app when drawn.
+     * Transient also makes Gson ignore "image" entries in history files saved by older versions.
+     */
+    @Transient val image: Bitmap? = null,
     val timestamp: Long = System.currentTimeMillis(),
     val isStreaming: Boolean = false,
     /** Where a model answer came from (T21); null for user messages and older saved chats. */
