@@ -40,7 +40,8 @@ jobs:
           git commit -m "results: community benchmark submissions $(date -u +%Y-%m-%d)"
           git push -u origin "$branch"
           gh pr create --base main --head "$branch" --title "Community benchmark results $(date -u +%Y-%m-%d)" \
-            --body "Opt-in anonymous submissions collected from Firestore and validated by tools/collect_results.py. Review the numbers, then merge."
+            --body "Opt-in anonymous submissions collected from Firestore and validated by tools/collect_results.py. Review the numbers, then merge." \
+            || { echo "::error title=GitHub blocked the pull request::The results were collected and pushed to branch $branch, but this repository doesn't let workflows open pull requests. Fix: Settings > Actions > General > Workflow permissions > tick 'Allow GitHub Actions to create and approve pull requests' > Save, then run this workflow again (or open a PR from $branch by hand)."; exit 1; }
           echo "opened=true" >> "$GITHUB_OUTPUT"
       - name: Mark submissions collected
         if: steps.pr.outcome == 'success'

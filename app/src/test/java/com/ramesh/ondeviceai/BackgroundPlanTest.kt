@@ -59,8 +59,12 @@ class BackgroundPlanTest {
         store.enabled = false
         assertFalse(BackgroundStore(kv).enabled)
 
-        store.round = RoundState("fp", 42, setOf(ComputeBackend.CPU, ComputeBackend.GPU), 2)
-        assertEquals(RoundState("fp", 42, setOf(ComputeBackend.CPU, ComputeBackend.GPU), 2), BackgroundStore(kv).round)
+        store.setRound("/data/models/gemma3-1b/a.litertlm", RoundState("fp", 42, setOf(ComputeBackend.CPU, ComputeBackend.GPU), 2))
+        assertEquals(RoundState("fp", 42, setOf(ComputeBackend.CPU, ComputeBackend.GPU), 2), BackgroundStore(kv).round("/data/models/gemma3-1b/a.litertlm"))
+        // Another model has its own progress
+        assertEquals(emptySet<ComputeBackend>(), BackgroundStore(kv).round("/data/models/gemma-4-e2b/b.litertlm").done)
+        store.priorityModelPath = "/data/models/gemma-4-e2b/b.litertlm"
+        assertEquals("/data/models/gemma-4-e2b/b.litertlm", BackgroundStore(kv).priorityModelPath)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.ramesh.ondeviceai.ui
 
+import com.ramesh.ondeviceai.background.BackgroundBenchmarks
 import com.ramesh.ondeviceai.background.EngineGuard
 import android.content.Context
 import android.graphics.Bitmap
@@ -194,6 +195,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
         EngineGuard.chatLoaded.set(true) // background benchmarks wait while the chat holds a model
 
         viewModelScope.launch(Dispatchers.IO) {
+            BackgroundBenchmarks.yieldToUser(context) // a background benchmark never holds up the chat
             val model = ModelFiles.resolve(context)
             modelFileExists = File(model.path).exists()
             _uiState.update { it.copy(modelLabel = modelDisplayName(model.name), backendLabel = "") }

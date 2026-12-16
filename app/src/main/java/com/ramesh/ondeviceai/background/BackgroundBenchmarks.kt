@@ -89,19 +89,31 @@ class BackgroundStore(private val store: KeyValueStore) {
         get() = store.get("pending_model").orEmpty()
         set(v) = store.put("pending_model", v.ifEmpty { null })
 
-    var round: RoundState
-        get() = RoundState(
-            fingerprint = store.get("round_fp"),
-            startedMs = store.get("round_start")?.toLongOrNull() ?: 0,
-            done = store.get("round_done").orEmpty().split(',').mapNotNull { n -> ComputeBackend.entries.firstOrNull { it.name == n } }.toSet(),
-            attempts = store.get("round_attempts")?.toIntOrNull() ?: 0,
+    /** A just-downloaded model to measure before the one in use; cleared once it's measured. */
+    var priorityModelPath: String
+        get() = store.get("priority_model").orEmpty()
+        set(v) = store.put("priority_model", v.ifEmpty { null })
+
+    /** Progress per model, so measuring a new model doesn't restart the old one's round. */
+    fun round(modelKey: String): RoundState {
+        val k = key(modelKey)
+        return RoundState(
+            fingerprint = store.get("round_fp$k"),
+            startedMs = store.get("round_start$k")?.toLongOrNull() ?: 0,
+            done = store.get("round_done$k").orEmpty().split(',').mapNotNull { n -> ComputeBackend.entries.firstOrNull { it.name == n } }.toSet(),
+            attempts = store.get("round_attempts$k")?.toIntOrNull() ?: 0,
         )
-        set(v) {
-            store.put("round_fp", v.fingerprint)
-            store.put("round_start", v.startedMs.toString())
-            store.put("round_done", v.done.joinToString(",") { it.name })
-            store.put("round_attempts", v.attempts.toString())
-        }
+    }
+
+    fun setRound(modelKey: String, v: RoundState) {
+        val k = key(modelKey)
+        store.put("round_fp$k", v.fingerprint)
+        store.put("round_start$k", v.startedMs.toString())
+        store.put("round_done$k", v.done.joinToString(",") { it.name })
+        store.put("round_attempts$k", v.attempts.toString())
+    }
+
+    private fun key(modelKey: String) = ":" + modelKey.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
 }
 
 /**
@@ -114,12 +126,49 @@ object BackgroundBenchmarks {
     private const val NEXT = "background-benchmark-next"
     private const val SYNC = "background-benchmark-sync"
     private const val TAG = "BackgroundBenchmarks"
+    /** One-time runs (after a download, or the second backend), which give way when the user opens the chat. */
+    private const val ONCE_TAG = "background-benchmark-once"
+    internal const val KEY_IMMEDIATE = "immediate"
 
     private fun idleConstraints() = Constraints.Builder()
         .setRequiresDeviceIdle(true)
         .setRequiresBatteryNotLow(true)
         .setRequiresStorageNotLow(true)
         .build()
+
+    /** Right away, as long as the battery isn't low. */
+    private fun soonConstraints() = Constraints.Builder()
+        .setRequiresBatteryNotLow(true)
+        .setRequiresStorageNotLow(true)
+        .build()
+
+    private fun onceRequest(immediate: Boolean) = OneTimeWorkRequestBuilder<BackgroundBenchmarkWorker>()
+        .setConstraints(if (immediate) soonConstraints() else idleConstraints())
+        .setInputData(androidx.work.workDataOf(KEY_IMMEDIATE to immediate))
+        .addTag(ONCE_TAG)
+        .build()
+
+    /**
+     * Work to chain after [spec]'s download: measure the new model as soon as it's on the phone,
+     * instead of waiting for an idle moment. Null when background benchmarks are off.
+     */
+    fun afterDownload(context: Context, spec: com.ramesh.gemmarouter.models.ModelSpec): androidx.work.OneTimeWorkRequest? {
+        val store = BackgroundStore(context)
+        if (!store.enabled) return null
+        store.priorityModelPath = com.ramesh.gemmarouter.models.ModelDownloads.file(context, spec).path
+        return onceRequest(immediate = true)
+    }
+
+    /**
+     * The user wants the model (chat or a manual benchmark): stop one-time background runs and
+     * wait briefly for their model to be freed. Unfinished work resumes at the next idle moment.
+     */
+    suspend fun yieldToUser(context: Context) {
+        WorkManager.getInstance(context).cancelAllWorkByTag(ONCE_TAG)
+        kotlinx.coroutines.withTimeoutOrNull(10_000) {
+            while (EngineGuard.benchmarkRunning.get()) kotlinx.coroutines.delay(100)
+        }
+    }
 
     /** Call at start-up and when the setting changes. */
     fun apply(context: Context) {
@@ -140,12 +189,9 @@ object BackgroundBenchmarks {
         apply(context)
     }
 
-    /** Measures the other backend at the next idle moment instead of tomorrow. */
-    internal fun enqueueNext(context: Context) {
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            NEXT, ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<BackgroundBenchmarkWorker>().setConstraints(idleConstraints()).build(),
-        )
+    /** Measures the other backend next: right away after a download, otherwise at the next idle moment. */
+    internal fun enqueueNext(context: Context, immediate: Boolean) {
+        WorkManager.getInstance(context).enqueueUniqueWork(NEXT, ExistingWorkPolicy.REPLACE, onceRequest(immediate))
     }
 
     /** Uploads saved results once there is a connection. */
@@ -203,18 +249,17 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
         if (EngineGuard.busy) { BackgroundBenchmarks.log("skip: a model is already loaded"); return Result.success() }
         if (tooWarm(ctx)) { BackgroundBenchmarks.log("skip: phone is warm"); return Result.success() }
 
-        val model = ModelFiles.resolve(ctx)
-        if (!File(model.path).isFile) return Result.success() // nothing downloaded: never download in the background
+        val target = pickModel(ctx, store) ?: return Result.success() // nothing downloaded: never download in the background
+        val (model, round0) = target
         val profile = DeviceProfiler.read(ctx)
-        val fingerprint = "${model.path}|${BackgroundBenchmarks.appVersion(ctx)}|${Build.FINGERPRINT}"
-        var round = BackgroundPlan.current(store.round, fingerprint, System.currentTimeMillis())
-        val backend = BackgroundPlan.next(round, profile.gpuLikelyUsable) ?: run { store.round = round; return Result.success() }
+        var round = round0
+        val backend = BackgroundPlan.next(round, profile.gpuLikelyUsable) ?: run { store.setRound(model.path, round); return Result.success() }
 
         // Counted before running, so a backend the system keeps cutting short is eventually skipped
         round = round.copy(attempts = round.attempts + 1)
-        store.round = round
+        store.setRound(model.path, round)
         if (round.attempts > BackgroundPlan.MAX_ATTEMPTS) {
-            store.round = round.finish(backend)
+            store.setRound(model.path, round.finish(backend))
             return Result.success()
         }
 
@@ -232,7 +277,7 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
             throw e // the phone is in use again: stop quietly, try at the next idle moment
         } catch (e: Exception) {
             BackgroundBenchmarks.log("failed on $backend: ${e.message}")
-            store.round = round.finish(backend) // e.g. GPU can't run this model: don't retry every day
+            store.setRound(model.path, round.finish(backend)) // e.g. GPU can't run this model: don't retry every day
             return Result.success()
         } finally {
             EngineGuard.benchmarkRunning.set(false)
@@ -242,10 +287,36 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
         if (!results.all { it.isRepresentative }) return Result.success()
 
         save(ctx, results, backend)
-        store.round = round.finish(backend)
+        val after = round.finish(backend)
+        store.setRound(model.path, after)
         queueForSharing(ctx, store, results, model.name)
-        if (BackgroundPlan.next(store.round, profile.gpuLikelyUsable) != null) BackgroundBenchmarks.enqueueNext(ctx)
+        if (BackgroundPlan.next(after, profile.gpuLikelyUsable) != null) {
+            BackgroundBenchmarks.enqueueNext(ctx, immediate = inputData.getBoolean(BackgroundBenchmarks.KEY_IMMEDIATE, false))
+        } else if (model.path == store.priorityModelPath) {
+            store.priorityModelPath = "" // the new model is fully measured
+        }
         return Result.success()
+    }
+
+    /** The just-downloaded model if it still needs measuring, else the model the chat uses; with its round. */
+    private fun pickModel(ctx: Context, store: BackgroundStore): Pair<com.ramesh.ondeviceai.data.ResolvedModel, RoundState>? {
+        val gpu = DeviceProfiler.read(ctx).gpuLikelyUsable
+        val now = System.currentTimeMillis()
+        fun withRound(m: com.ramesh.ondeviceai.data.ResolvedModel): Pair<com.ramesh.ondeviceai.data.ResolvedModel, RoundState> {
+            val fingerprint = "${m.path}|${BackgroundBenchmarks.appVersion(ctx)}|${Build.FINGERPRINT}"
+            return m to BackgroundPlan.current(store.round(m.path), fingerprint, now)
+        }
+        val priority = store.priorityModelPath
+        if (priority.isNotEmpty() && File(priority).isFile) {
+            val spec = runCatching { com.ramesh.gemmarouter.models.ModelCatalog.loadDefault(ctx).models }.getOrDefault(emptyList())
+                .firstOrNull { com.ramesh.gemmarouter.models.ModelDownloads.file(ctx, it).path == priority }
+            val m = com.ramesh.ondeviceai.data.ResolvedModel(priority, spec?.supportsImages ?: false, spec?.displayName ?: File(priority).name)
+            val r = withRound(m)
+            if (BackgroundPlan.next(r.second, gpu) != null) return r
+            store.priorityModelPath = ""
+        }
+        val inUse = ModelFiles.resolve(ctx)
+        return if (File(inUse.path).isFile) withRound(inUse) else null
     }
 
     private fun tooWarm(ctx: Context): Boolean =
