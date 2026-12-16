@@ -151,4 +151,27 @@ class GemmaRouterTest {
         assertTrue(GemmaRouter(Engine(EngineState.Idle), Cloud()).canAnswer())
         assertFalse(GemmaRouter(Engine(EngineState.Idle), Cloud(available = false)).canAnswer())
     }
+
+    @Test
+    fun `an image goes straight to the cloud when the model reads text only`() = runTest {
+        val engine = Engine()
+        val cloud = Cloud()
+        val router = GemmaRouter(engine, cloud, supportsImages = { false })
+        val out = router.generate(Prompt("what is this?", images = listOf(byteArrayOf(1, 2)))).toList()
+        assertTrue(out.all { it.source == AnswerSource.CLOUD && it.fallbackReason == FallbackReason.IMAGE_NOT_SUPPORTED })
+        assertEquals(0, engine.calls) // the phone isn't tried and failed first
+        // Text messages still stay on the phone
+        assertTrue(router.generate(Prompt("hi")).toList().all { it.source == AnswerSource.ON_DEVICE })
+    }
+
+    @Test
+    fun `phone-only mode refuses an image the model can't read`() = runTest {
+        val router = GemmaRouter(Engine(), Cloud(), supportsImages = { false }, policy = RoutingPolicy.ON_DEVICE_ONLY)
+        try {
+            router.generate(Prompt("what is this?", images = listOf(byteArrayOf(1)))).toList()
+            fail("expected NoRouteException")
+        } catch (e: NoRouteException) {
+            assertEquals(FallbackReason.IMAGE_NOT_SUPPORTED, e.reason)
+        }
+    }
 }

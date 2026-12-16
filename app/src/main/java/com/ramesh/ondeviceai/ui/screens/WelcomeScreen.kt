@@ -32,7 +32,7 @@ import com.ramesh.ondeviceai.ui.theme.AppIcons
 
 /** First-launch screen (Figma "01 Welcome"). */
 @Composable
-fun WelcomeScreen(onGetModel: () -> Unit, onSkip: () -> Unit) {
+fun WelcomeScreen(onGetModel: () -> Unit, onSkip: () -> Unit, onTerms: () -> Unit = {}) {
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
         Box(contentAlignment = Alignment.TopCenter) {
             Column(
@@ -53,6 +53,9 @@ fun WelcomeScreen(onGetModel: () -> Unit, onSkip: () -> Unit) {
                     Icon(AppIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Get a model")
                 }
                 TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth()) { Text("I already copied a model with adb") }
+                TextButton(onClick = onTerms, modifier = Modifier.fillMaxWidth()) {
+                    Text("By continuing you agree to the Terms of Use", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
