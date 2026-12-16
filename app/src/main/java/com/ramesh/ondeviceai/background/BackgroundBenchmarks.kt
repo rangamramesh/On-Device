@@ -100,6 +100,15 @@ class BackgroundStore(private val store: KeyValueStore) {
         store.put("last_run_error", error)
     }
 
+    /** Last decision of the background job, e.g. "Waiting: the chat is using the model". */
+    val lastCheckMs: Long get() = store.get("last_check_ms")?.toLongOrNull() ?: 0
+    val lastCheck: String get() = store.get("last_check").orEmpty()
+
+    fun recordCheck(atMs: Long, what: String) {
+        store.put("last_check_ms", atMs.toString())
+        store.put("last_check", what)
+    }
+
     /** Last upload to Firebase: when it worked, or why it failed. */
     val lastSyncMs: Long get() = store.get("last_sync_ms")?.toLongOrNull() ?: 0
     val lastSyncError: String? get() = store.get("last_sync_error")
@@ -212,7 +221,16 @@ object BackgroundBenchmarks {
         apply(context)
     }
 
-    /** Queues a background benchmark as soon as possible, e.g. the other backend, or "Run now". */
+    /** "Run now": measure the model in use again from scratch (CPU and GPU), as soon as possible. */
+    fun runNow(context: Context) {
+        val store = BackgroundStore(context)
+        val path = ModelFiles.resolve(context).path
+        store.setRound(path, RoundState(null, 0, emptySet(), 0))
+        store.recordCheck(System.currentTimeMillis(), "Queued: starts right away unless the chat is using the model.")
+        enqueueNext(context)
+    }
+
+    /** Queues a background benchmark as soon as possible, e.g. the other backend. */
     fun enqueueNext(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(NEXT, ExistingWorkPolicy.REPLACE, onceRequest())
     }
@@ -270,14 +288,20 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
         val store = BackgroundStore(ctx)
         if (!store.enabled) return Result.success()
         // Waiting is not failing: try again in a while, without counting an attempt
-        if (EngineGuard.busy) { BackgroundBenchmarks.log("waiting: the chat is using a model"); return Result.retry() }
-        if (tooWarm(ctx)) { BackgroundBenchmarks.log("waiting: phone is warm"); return Result.retry() }
+        val now = System.currentTimeMillis()
+        fun check(what: String) { BackgroundBenchmarks.log(what); store.recordCheck(now, what) }
+        if (EngineGuard.busy) { check("Waiting: the chat is using the model. Leave the chat and it starts."); return Result.retry() }
+        if (tooWarm(ctx)) { check("Waiting: the phone is warm."); return Result.retry() }
 
-        val target = pickModel(ctx, store) ?: return Result.success() // nothing downloaded: never download in the background
+        val target = pickModel(ctx, store) ?: run { check("Nothing to measure: no model downloaded."); return Result.success() }
         val (model, round0) = target
         val profile = DeviceProfiler.read(ctx)
         var round = round0
-        val backend = BackgroundPlan.next(round, profile.gpuLikelyUsable) ?: run { store.setRound(model.path, round); return Result.success() }
+        val backend = BackgroundPlan.next(round, profile.gpuLikelyUsable) ?: run {
+            store.setRound(model.path, round)
+            check("Nothing to do: ${model.name} is already measured. Tap Run now to measure again.")
+            return Result.success()
+        }
 
         // Counted before running, so a backend that keeps failing (or keeps being cut short) is given up on
         round = round.copy(attempts = round.attempts + 1)
@@ -287,7 +311,7 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
             return next(ctx, store, model.path, profile.gpuLikelyUsable)
         }
 
-        BackgroundBenchmarks.log("measuring ${model.name} on $backend (attempt ${round.attempts})")
+        check("Measuring ${model.name} on $backend… (a few minutes)")
         EngineGuard.benchmarkRunning.set(true)
         val results = try {
             BenchmarkRunner.forDevice(ctx).run(
@@ -340,7 +364,7 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
         val gpu = DeviceProfiler.read(ctx).gpuLikelyUsable
         val now = System.currentTimeMillis()
         fun withRound(m: com.ramesh.ondeviceai.data.ResolvedModel): Pair<com.ramesh.ondeviceai.data.ResolvedModel, RoundState> {
-            val fingerprint = "${m.path}|${BackgroundBenchmarks.appVersion(ctx)}|${Build.FINGERPRINT}"
+            val fingerprint = "${m.path}|${com.ramesh.ondeviceai.data.buildId(ctx)}|${Build.FINGERPRINT}"
             return m to BackgroundPlan.current(store.round(m.path), fingerprint, now)
         }
         val priority = store.priorityModelPath
@@ -412,6 +436,7 @@ fun backgroundStatus(context: Context): BackgroundStatus {
         lastRunMs = store.lastRunMs, lastRun = store.lastRunSummary, lastRunError = store.lastRunError,
         pending = BackgroundBenchmarks.pendingPayloads(context).size, shared = shared,
         lastSyncMs = store.lastSyncMs, lastSyncError = store.lastSyncError, nowMs = System.currentTimeMillis(),
+        lastCheckMs = store.lastCheckMs, lastCheck = store.lastCheck,
     )
 }
 
@@ -420,8 +445,10 @@ internal fun statusLines(
     lastRunMs: Long, lastRun: String, lastRunError: String?,
     pending: Int, shared: Boolean,
     lastSyncMs: Long, lastSyncError: String?, nowMs: Long,
+    lastCheckMs: Long = 0, lastCheck: String = "",
 ): BackgroundStatus {
     val rows = mutableListOf<Triple<String, String, Boolean>>()
+    if (lastCheckMs > 0 && lastCheck.isNotEmpty()) rows += Triple("Now", "$lastCheck (${whenText(lastCheckMs, nowMs)})", false)
     rows += if (lastRunMs == 0L) Triple("Last run", "Not yet. Starts after a model download or with “Run now”.", false)
     else if (lastRunError != null) Triple("Last run", "${whenText(lastRunMs, nowMs)} · $lastRun · $lastRunError", true)
     else Triple("Last run", "${whenText(lastRunMs, nowMs)} · $lastRun", false)

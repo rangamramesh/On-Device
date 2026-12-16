@@ -73,21 +73,31 @@ class LiteRtEngine(
 
         try {
             withContext(ioDispatcher) {
-                val newEngine = createEngine(config)
-                Log.d(TAG, "Initializing native engine (backend=${config.backend}, vision=${config.visionBackend})")
-                val newConversation = try {
-                    newEngine.initialize()
-                    newEngine.createConversation(config.toConversationConfig())
-                } catch (e: Throwable) {
-                    // close() itself throws "Engine is not initialized" when initialize() failed;
-                    // that must not replace the real reason
-                    closeQuietly("half-initialised engine") { newEngine.close() }
-                    throw e
-                }
-                synchronized(lock) {
-                    engine = newEngine
-                    conversation = newConversation
-                    this@LiteRtEngine.config = config
+                // Some models only run their image part on one backend (Gemma 3n: GPU). If the
+                // runtime says so, retry with that, and if images still can't load, load text-only.
+                var attempt = config
+                while (true) {
+                    val newEngine = createEngine(attempt)
+                    Log.d(TAG, "Initializing native engine (backend=${attempt.backend}, vision=${attempt.visionBackend})")
+                    val newConversation = try {
+                        newEngine.initialize()
+                        newEngine.createConversation(attempt.toConversationConfig())
+                    } catch (e: Throwable) {
+                        // close() itself throws "Engine is not initialized" when initialize() failed;
+                        // that must not replace the real reason
+                        closeQuietly("half-initialised engine") { newEngine.close() }
+                        val next = if (e is Exception) visionFallback(attempt, e.message) else null
+                        if (next == null || next == attempt) throw e
+                        Log.w(TAG, "Image part can't run with vision=${attempt.visionBackend} (${e.message}); retrying with vision=${next.visionBackend}")
+                        attempt = next
+                        continue
+                    }
+                    synchronized(lock) {
+                        engine = newEngine
+                        conversation = newConversation
+                        this@LiteRtEngine.config = attempt
+                    }
+                    break
                 }
             }
             Log.d(TAG, "Engine ready")
@@ -148,12 +158,15 @@ class LiteRtEngine(
 
     override fun lastStats(): GenerationStats? = lastStats
 
+    override val imagesEnabled: Boolean get() = synchronized(lock) { config?.supportsImages == true }
+
     @OptIn(ExperimentalApi::class)
     private fun nativeStats(conversation: Conversation, timer: GenerationTimer): GenerationStats? =
         try {
             conversation.getBenchmarkInfo().toGenerationStats(totalMs = timer.stats()?.totalMs)
         } catch (e: Exception) {
-            Log.w(TAG, "Native stats unavailable, using clock timings", e)
+            // Expected when the runtime's own timer is off: one line, not a stack trace
+            Log.i(TAG, "Native stats unavailable (${e.message?.substringBefore('.')}); using clock timings")
             null
         }
 
@@ -273,3 +286,21 @@ internal fun nativeGenerationStats(
         decode = decode,
     )
 }
+
+/**
+ * The next configuration to try after [config] failed to load with [message], or null if the
+ * failure isn't about the image part. Handles "Vision backend constraint mismatch. Model requires
+ * one of [gpu] but Vision backend is CPU": first the required backend, then no images at all.
+ */
+internal fun visionFallback(config: InferenceConfig, message: String?): InferenceConfig? {
+    val vision = config.visionBackend ?: return null
+    val msg = message.orEmpty()
+    if (!msg.contains("vision", ignoreCase = true)) return null
+    val required = Regex("requires one of \\[([^\\]]*)]", RegexOption.IGNORE_CASE).find(msg)?.groupValues?.get(1)
+        ?.split(',')?.map { it.trim().uppercase() }
+        ?.mapNotNull { name -> ComputeBackend.entries.firstOrNull { it.name == name } }
+        .orEmpty()
+    val needed = required.firstOrNull()
+    return if (needed != null && needed != vision) config.copy(visionBackend = needed) else config.copy(visionBackend = null)
+}
+

@@ -44,8 +44,7 @@ class LoadGuard(private val store: KeyValueStore, private val appVersion: String
         private const val CRASHED = "crashed:"
 
         fun forDevice(context: Context): LoadGuard {
-            val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
-            return LoadGuard(CommitStore(context.getSharedPreferences("load_guard", Context.MODE_PRIVATE)), version)
+            return LoadGuard(CommitStore(context.getSharedPreferences("load_guard", Context.MODE_PRIVATE)), buildId(context))
         }
     }
 }
@@ -64,3 +63,13 @@ private class CommitStore(private val prefs: android.content.SharedPreferences) 
 fun pausedModelMessage(modelName: String): String =
     "$modelName closed the app while loading on this phone, so it's paused. It may need more memory than the phone has free. " +
         "Try again, or pick a smaller model in Models (Gemma 3 1B or Gemma 4 E2B)."
+
+/**
+ * Changes with every install of a new APK, even when the version name stays the same (CI builds):
+ * a new build may fix a crash, and its models should be measured again.
+ */
+fun buildId(context: Context): String = runCatching {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    "${info.versionName}-${info.lastUpdateTime}"
+}.getOrDefault("?")
+
