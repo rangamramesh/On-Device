@@ -7,6 +7,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -43,9 +44,10 @@ object ModelDownloads {
      * encrypted storage by the worker, so it is never written into WorkManager's database.
      *
      * @param wifiOnly Wait for an unmetered network, so big models don't use mobile data.
+     * @param then Work to run once the download succeeds (e.g. benchmark the new model).
      * @throws IllegalStateException if [spec] needs a licence the user hasn't accepted yet.
      */
-    fun enqueue(context: Context, spec: ModelSpec, wifiOnly: Boolean = true) {
+    fun enqueue(context: Context, spec: ModelSpec, wifiOnly: Boolean = true, then: OneTimeWorkRequest? = null) {
         check(LicenseAcceptance.forDevice(context).isAccepted(spec)) {
             "Accept the ${spec.license} for ${spec.displayName} before downloading it."
         }
@@ -60,7 +62,8 @@ object ModelDownloads {
             .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .addTag(TAG)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(workName(spec), ExistingWorkPolicy.KEEP, request)
+        val chain = WorkManager.getInstance(context).beginUniqueWork(workName(spec), ExistingWorkPolicy.KEEP, request)
+        (if (then != null) chain.then(then) else chain).enqueue()
     }
 
     fun cancel(context: Context, spec: ModelSpec) {
@@ -84,7 +87,7 @@ object ModelDownloads {
     /** Live state of [spec]'s download. */
     fun observe(context: Context, spec: ModelSpec): Flow<DownloadState> =
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(workName(spec)).map { infos ->
-            val info = infos.lastOrNull()
+            val info = infos.lastOrNull { TAG in it.tags } // ignore work chained after the download
             if (info == null) {
                 if (isDownloaded(context, spec)) DownloadState.Done(file(context, spec)) else DownloadState.NotStarted
             } else {

@@ -92,6 +92,7 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(isRunning = true, status = "Running on $backend…", results = emptyList(), savedFile = null) }
 
         job = viewModelScope.launch(Dispatchers.Default) {
+            BackgroundBenchmarks.yieldToUser(app)
             EngineGuard.benchmarkRunning.set(true)
             try {
                 val model = ModelFiles.resolve(app)

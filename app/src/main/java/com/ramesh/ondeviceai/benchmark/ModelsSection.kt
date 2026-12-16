@@ -44,13 +44,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.alpha
 import com.ramesh.gemmarouter.device.DeviceProfiler
 import com.ramesh.gemmarouter.router.ModelSelector
+import com.ramesh.ondeviceai.background.BackgroundBenchmarks
 import com.ramesh.ondeviceai.data.ModelFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -105,7 +109,7 @@ fun ModelsSection() {
         ModelRow(
             spec, termsAccepted = spec.id in accepted, inUse = spec.displayName == inUse, badge = badge, tooBigReason = tooBigReason,
             onAskTerms = { askTermsFor = spec }, onDelete = { askDelete = spec },
-        ) { ModelDownloads.enqueue(context, spec) }
+        ) { ModelDownloads.enqueue(context, spec, then = BackgroundBenchmarks.afterDownload(context, spec)) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -115,7 +119,7 @@ fun ModelsSection() {
         }
         if (totalRamMb <= 0) {
             SectionTitle("Models")
-            Column { catalog.models.forEach { row(it, null, null) } }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { catalog.models.forEach { row(it, null, null) } }
         } else {
             groups.recommended?.let {
                 SectionTitle("Best for this phone · ${groups.ramGb} GB RAM")
@@ -123,7 +127,7 @@ fun ModelsSection() {
             }
             if (groups.alsoRuns.isNotEmpty()) {
                 SectionTitle("Also runs on this phone")
-                Column { groups.alsoRuns.forEach { row(it, null, null) } }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { groups.alsoRuns.forEach { row(it, null, null) } }
             }
             if (groups.recommended == null) {
                 InfoBanner(BannerKind.Warning, "None of these models fit a ${groups.ramGb} GB phone. Answers will come from the cloud.", Modifier.padding(horizontal = 16.dp))
@@ -132,7 +136,7 @@ fun ModelsSection() {
                 TextButton(onClick = { showTooBig = !showTooBig }, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(if (showTooBig) "Hide models too big for this phone" else "Show ${groups.tooBig.size} model${if (groups.tooBig.size == 1) "" else "s"} too big for this phone")
                 }
-                if (showTooBig) Column { groups.tooBig.forEach { (spec, reason) -> row(spec, null, reason) } }
+                if (showTooBig) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { groups.tooBig.forEach { (spec, reason) -> row(spec, null, reason) } }
             }
         }
     }
@@ -181,7 +185,7 @@ fun ModelsSection() {
             confirmButton = {
                 TextButton(onClick = {
                     acceptance.accept(spec); accepted = accepted + spec.id
-                    ModelDownloads.enqueue(context, spec); askTermsFor = null
+                    ModelDownloads.enqueue(context, spec, then = BackgroundBenchmarks.afterDownload(context, spec)); askTermsFor = null
                 }) { Text("Agree") }
             },
             dismissButton = { TextButton(onClick = { askTermsFor = null }) { Text("Cancel") } },
@@ -227,7 +231,17 @@ private fun TokenField(hasToken: Boolean, onSave: (String) -> Unit, onClear: () 
     }
 }
 
-/** One catalog model (Figma "Model Row"): not downloaded, downloading, downloaded, or locked until the terms are accepted. */
+/**
+ * One catalog model as a card. Text and actions sit on separate lines, so a long name, the badge
+ * and the buttons never squeeze each other on a narrow phone.
+ *
+ *   [icon]  Recommended                      <- badge on its own line
+ *           Gemma 4 E2B
+ *           2.6 GB · needs 8 GB RAM · text + images
+ *           (reason / progress)
+ *   ----------------------------------------
+ *   Ready · In use              [Delete] / [Download] / [Accept terms]
+ */
 @Composable
 private fun ModelRow(
     spec: ModelSpec,
@@ -241,67 +255,76 @@ private fun ModelRow(
 ) {
     val context = LocalContext.current
     val state by remember(spec.id) { ModelDownloads.observe(context, spec) }.collectAsState(DownloadState.NotStarted)
-    val details = modelDetails(spec)
     val openTermsOrPage = {
-        if (spec.requiresLicenseAcceptance && !termsAccepted) {
-            onAskTerms()
-        } else {
-            val url = "https://huggingface.co/${spec.huggingFaceRepo}"
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        if (spec.requiresLicenseAcceptance && !termsAccepted) onAskTerms()
+        else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/${spec.huggingFaceRepo}")))
+    }
+    val highlighted = badge != null
+    val dimmed = tooBigReason != null && state !is DownloadState.Done
+    OutlinedCard(
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = if (highlighted) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
+        ),
+        border = BorderStroke(if (highlighted) 2.dp else 1.dp, if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).alpha(if (dimmed) 0.6f else 1f),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.clickable(onClick = openTermsOrPage)) {
+                    IconTile(AppIcons.Memory, size = 40, container = MaterialTheme.colorScheme.secondaryContainer, content = MaterialTheme.colorScheme.onSecondaryContainer, circle = true)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    badge?.let {
+                        Text(
+                            it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary, maxLines = 1,
+                            modifier = Modifier.background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    Text(spec.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.clickable(onClick = openTermsOrPage))
+                    Text(modelDetails(spec), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    tooBigReason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+            when (val s = state) {
+                is DownloadState.Running -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LinearProgressIndicator(progress = { s.progress.fraction }, modifier = Modifier.fillMaxWidth())
+                    Text(downloadStatus(s.progress.downloadedBytes, s.progress.totalBytes), style = MaterialTheme.typography.bodySmall)
+                }
+                is DownloadState.Failed -> Text(s.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                else -> Unit
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Status on the left
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when (state) {
+                        is DownloadState.Done -> {
+                            Icon(AppIcons.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                            Text(if (inUse) "Downloaded · in use" else "Downloaded", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        is DownloadState.Queued -> Text("Waiting for Wi-Fi…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        is DownloadState.Running -> Text("Downloading…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else -> Unit
+                    }
+                }
+                // Action on the right
+                when {
+                    state is DownloadState.Running || state is DownloadState.Queued ->
+                        TextButton(onClick = { ModelDownloads.cancel(context, spec) }) { Text("Cancel") }
+                    state is DownloadState.Done -> OutlinedButton(onClick = onDelete) {
+                        Icon(AppIcons.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Delete")
+                    }
+                    tooBigReason != null -> Unit
+                    spec.requiresLicenseAcceptance && !termsAccepted -> OutlinedButton(onClick = onAskTerms) {
+                        Icon(AppIcons.Lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Accept terms")
+                    }
+                    else -> FilledTonalButton(onClick = onDownload) {
+                        Icon(AppIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (state is DownloadState.Failed) "Retry" else "Download")
+                    }
+                }
+            }
         }
     }
-    ListItem(
-        headlineContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = spec.displayName, modifier = Modifier.clickable(onClick = openTermsOrPage))
-                badge?.let {
-                    Text(
-                        it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(details)
-                tooBigReason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                when (val s = state) {
-                    is DownloadState.Running -> {
-                        LinearProgressIndicator(progress = { s.progress.fraction }, modifier = Modifier.fillMaxWidth())
-                        Text(downloadStatus(s.progress.downloadedBytes, s.progress.totalBytes), style = MaterialTheme.typography.bodySmall)
-                    }
-                    is DownloadState.Queued -> Text("Waiting for Wi-Fi…", style = MaterialTheme.typography.bodySmall)
-                    is DownloadState.Failed -> Text(s.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    else -> Unit
-                }
-            }
-        },
-        leadingContent = {
-            Box(Modifier.clickable(onClick = openTermsOrPage)) {
-                IconTile(AppIcons.Memory, size = 40, container = MaterialTheme.colorScheme.secondaryContainer, content = MaterialTheme.colorScheme.onSecondaryContainer, circle = true)
-            }
-        },
-        trailingContent = {
-            when {
-                state is DownloadState.Running || state is DownloadState.Queued ->
-                    IconButton(onClick = { ModelDownloads.cancel(context, spec) }) { Icon(AppIcons.Close, "Cancel download") }
-                state is DownloadState.Done -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(AppIcons.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
-                    Text(if (inUse) "In use" else "Ready", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                    IconButton(onClick = onDelete) { Icon(AppIcons.Delete, "Delete ${spec.displayName}") }
-                }
-                tooBigReason != null -> Unit
-                spec.requiresLicenseAcceptance && !termsAccepted -> OutlinedButton(onClick = onAskTerms) {
-                    Icon(AppIcons.Lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Accept terms")
-                }
-                else -> FilledTonalButton(onClick = onDownload) {
-                    Icon(AppIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (state is DownloadState.Failed) "Retry" else "Download")
-                }
-            }
-        },
-        modifier = Modifier.fillMaxWidth().alpha(if (tooBigReason != null && state !is DownloadState.Done) 0.6f else 1f),
-    )
 }
 
 @Composable
