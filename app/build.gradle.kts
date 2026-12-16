@@ -7,6 +7,7 @@ plugins {
 // without the file the app builds and runs on-device only (see docs/cloud-fallback.md).
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 android {
@@ -61,6 +62,7 @@ dependencies {
     implementation(project(":gemma-router"))
     implementation(project(":gemma-router-firebase")) // optional cloud fallback (T18)
     implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
     debugImplementation(libs.firebase.appcheck)
     debugImplementation(libs.firebase.appcheck.debug) // App Check debug tokens for local testing
 
