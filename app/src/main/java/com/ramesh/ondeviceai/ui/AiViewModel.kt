@@ -241,7 +241,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
                     guard.end()
                 }
                 val state = engine.state.value
-                if (state == EngineState.Ready) loadedOn = backend
+                if (state == EngineState.Ready) {
+                    loadedOn = backend
+                    modelSupportsImages = engine.imagesEnabled // false if the image part couldn't load on this phone
+                }
                 else {
                     Log.w("AiViewModel", "$backend load failed: $state")
                     if ((state as? EngineState.Error)?.message?.startsWith("Model not found") == true) break

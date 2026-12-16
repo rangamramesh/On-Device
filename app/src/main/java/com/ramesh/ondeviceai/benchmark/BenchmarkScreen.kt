@@ -156,7 +156,7 @@ private fun BackgroundCard(enabled: Boolean, onChange: (Boolean) -> Unit) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (status.canShare) FilledTonalButton(onClick = { BackgroundBenchmarks.acceptSharing(context); tick++ }) { Text("Share anonymously") }
-                    TextButton(onClick = { BackgroundBenchmarks.enqueueNext(context); tick++ }) { Text("Run now") }
+                    TextButton(onClick = { BackgroundBenchmarks.runNow(context); tick++ }) { Text("Run now") }
                     TextButton(onClick = { tick++ }) { Text("Refresh") }
                 }
             }

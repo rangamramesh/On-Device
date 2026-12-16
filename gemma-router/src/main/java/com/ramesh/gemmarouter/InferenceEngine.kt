@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface InferenceEngine : AutoCloseable {
 
+    /** True when the loaded model accepts images (its image part loaded). */
+    val imagesEnabled: Boolean get() = false
+
     /** Current lifecycle state. Starts as [EngineState.Idle]. */
     val state: StateFlow<EngineState>
 
