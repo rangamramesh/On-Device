@@ -44,6 +44,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.alpha
+import com.ramesh.gemmarouter.device.DeviceProfiler
+import com.ramesh.gemmarouter.router.ModelSelector
+import com.ramesh.ondeviceai.data.ModelFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.ramesh.gemmarouter.models.DownloadState
 import com.ramesh.gemmarouter.models.HuggingFaceTokens
 import com.ramesh.gemmarouter.models.LicenseAcceptance
@@ -71,28 +82,84 @@ fun ModelsScreen(onBack: () -> Unit) {
     }
 }
 
-/** Token entry plus the catalog models with a download button each (Wi-Fi only). */
+/** Token entry, then the catalog sorted for this phone: best fit, also runs, too big. */
 @Composable
 fun ModelsSection() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val catalog = remember { runCatching { ModelCatalog.loadDefault(context) }.getOrNull() } ?: return
     val tokens = remember { HuggingFaceTokens.forDevice(context) }
     val acceptance = remember { LicenseAcceptance.forDevice(context) }
+    val totalRamMb = remember { runCatching { DeviceProfiler.read(context).info.totalRamMb }.getOrDefault(0L) }
+    val groups = remember(catalog, totalRamMb) { ModelSelector.groupForDevice(catalog, totalRamMb) }
     var hasToken by remember { mutableStateOf(tokens.hasToken()) }
     var askTermsFor by remember { mutableStateOf<ModelSpec?>(null) }
+    var askDelete by remember { mutableStateOf<ModelSpec?>(null) }
+    var showTooBig by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) } // re-reads download states after a delete
+    var inUse by remember { mutableStateOf(runCatching { ModelFiles.resolve(context).name }.getOrDefault("")) }
     var accepted by remember { mutableStateOf(catalog.models.filter { acceptance.isAccepted(it) }.map { it.id }.toSet()) }
+
+    @Composable
+    fun row(spec: ModelSpec, badge: String?, tooBigReason: String?) = key(spec.id, refresh) {
+        ModelRow(
+            spec, termsAccepted = spec.id in accepted, inUse = spec.displayName == inUse, badge = badge, tooBigReason = tooBigReason,
+            onAskTerms = { askTermsFor = spec }, onDelete = { askDelete = spec },
+        ) { ModelDownloads.enqueue(context, spec) }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TokenField(hasToken = hasToken, onSave = { tokens.save(it); hasToken = true }, onClear = { tokens.clear(); hasToken = false })
             InfoBanner(BannerKind.Info, "Downloads use Wi-Fi only, resume if interrupted and are checked before use.")
-            Text("Models for this phone", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Column {
-            catalog.models.forEach { spec ->
-                ModelRow(spec, termsAccepted = spec.id in accepted, onAskTerms = { askTermsFor = spec }) { ModelDownloads.enqueue(context, spec) }
+        if (totalRamMb <= 0) {
+            SectionTitle("Models")
+            Column { catalog.models.forEach { row(it, null, null) } }
+        } else {
+            groups.recommended?.let {
+                SectionTitle("Best for this phone · ${groups.ramGb} GB RAM")
+                row(it, "Recommended", null)
+            }
+            if (groups.alsoRuns.isNotEmpty()) {
+                SectionTitle("Also runs on this phone")
+                Column { groups.alsoRuns.forEach { row(it, null, null) } }
+            }
+            if (groups.recommended == null) {
+                InfoBanner(BannerKind.Warning, "None of these models fit a ${groups.ramGb} GB phone. Answers will come from the cloud.", Modifier.padding(horizontal = 16.dp))
+            }
+            if (groups.tooBig.isNotEmpty()) {
+                TextButton(onClick = { showTooBig = !showTooBig }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(if (showTooBig) "Hide models too big for this phone" else "Show ${groups.tooBig.size} model${if (groups.tooBig.size == 1) "" else "s"} too big for this phone")
+                }
+                if (showTooBig) Column { groups.tooBig.forEach { (spec, reason) -> row(spec, null, reason) } }
             }
         }
+    }
+
+    askDelete?.let { spec ->
+        AlertDialog(
+            onDismissRequest = { askDelete = null },
+            icon = { Icon(AppIcons.Delete, null) },
+            title = { Text("Delete ${spec.displayName}?") },
+            text = {
+                Text(
+                    "Frees ${modelSize(spec)}. You can download it again later." +
+                        if (spec.displayName == inUse) " The chat will use another downloaded model, or ask you to get one." else "",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askDelete = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { ModelDownloads.delete(context, spec) }
+                        inUse = runCatching { ModelFiles.resolve(context).name }.getOrDefault("")
+                        refresh++
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { askDelete = null }) { Text("Cancel") } },
+        )
     }
 
     askTermsFor?.let { spec ->
@@ -162,7 +229,16 @@ private fun TokenField(hasToken: Boolean, onSave: (String) -> Unit, onClear: () 
 
 /** One catalog model (Figma "Model Row"): not downloaded, downloading, downloaded, or locked until the terms are accepted. */
 @Composable
-private fun ModelRow(spec: ModelSpec, termsAccepted: Boolean, onAskTerms: () -> Unit, onDownload: () -> Unit) {
+private fun ModelRow(
+    spec: ModelSpec,
+    termsAccepted: Boolean,
+    inUse: Boolean,
+    badge: String?,
+    tooBigReason: String?,
+    onAskTerms: () -> Unit,
+    onDelete: () -> Unit,
+    onDownload: () -> Unit,
+) {
     val context = LocalContext.current
     val state by remember(spec.id) { ModelDownloads.observe(context, spec) }.collectAsState(DownloadState.NotStarted)
     val details = modelDetails(spec)
@@ -176,14 +252,20 @@ private fun ModelRow(spec: ModelSpec, termsAccepted: Boolean, onAskTerms: () -> 
     }
     ListItem(
         headlineContent = {
-            Text(
-                text = spec.displayName,
-                modifier = Modifier.clickable(onClick = openTermsOrPage),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = spec.displayName, modifier = Modifier.clickable(onClick = openTermsOrPage))
+                badge?.let {
+                    Text(
+                        it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
         },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(details)
+                tooBigReason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 when (val s = state) {
                     is DownloadState.Running -> {
                         LinearProgressIndicator(progress = { s.progress.fraction }, modifier = Modifier.fillMaxWidth())
@@ -206,8 +288,10 @@ private fun ModelRow(spec: ModelSpec, termsAccepted: Boolean, onAskTerms: () -> 
                     IconButton(onClick = { ModelDownloads.cancel(context, spec) }) { Icon(AppIcons.Close, "Cancel download") }
                 state is DownloadState.Done -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(AppIcons.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
-                    Text("Ready", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    Text(if (inUse) "In use" else "Ready", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    IconButton(onClick = onDelete) { Icon(AppIcons.Delete, "Delete ${spec.displayName}") }
                 }
+                tooBigReason != null -> Unit
                 spec.requiresLicenseAcceptance && !termsAccepted -> OutlinedButton(onClick = onAskTerms) {
                     Icon(AppIcons.Lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Accept terms")
                 }
@@ -216,16 +300,23 @@ private fun ModelRow(spec: ModelSpec, termsAccepted: Boolean, onAskTerms: () -> 
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().alpha(if (tooBigReason != null && state !is DownloadState.Done) 0.6f else 1f),
     )
+}
+
+@Composable
+private fun SectionTitle(text: String) =
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+
+/** "584 MB" / "2.6 GB" (decimal, as Hugging Face shows sizes) */
+internal fun modelSize(spec: ModelSpec): String {
+    val mb = spec.sizeBytes / 1_000_000
+    return if (mb >= 1000) String.format(java.util.Locale.ROOT, "%.1f GB", spec.sizeBytes / 1e9) else "$mb MB"
 }
 
 /** "584 MB · needs 6 GB RAM · text" / "2.6 GB · needs 8 GB RAM · text + images" */
 internal fun modelDetails(spec: ModelSpec): String {
-    // Decimal units, as Hugging Face shows them (584 MB, 2.6 GB)
-    val mb = spec.sizeBytes / 1_000_000
-    val size = if (mb >= 1000) String.format(java.util.Locale.ROOT, "%.1f GB", spec.sizeBytes / 1e9) else "$mb MB"
-    return "$size · needs ${spec.minRamGb} GB RAM · ${if (spec.supportsImages) "text + images" else "text"}"
+    return "${modelSize(spec)} · needs ${spec.minRamGb} GB RAM · ${if (spec.supportsImages) "text + images" else "text"}"
 }
 
 /** "41% · 240 of 584 MB" */

@@ -107,4 +107,24 @@ class ModelSelectorTest {
         val backends = ModelSelector.backendsFor(flagship, SelectionLimits(allowGpu = false))
         assertEquals(listOf(ComputeBackend.CPU), backends)
     }
+
+    @Test
+    fun `an 8 GB phone that reports 7 GB still fits 8 GB models`() {
+        val s24fe = phone(totalGb = 8, freeMb = 4_000).let { it.copy(info = it.info.copy(totalRamMb = 7_168)) }
+        assertNull(ModelSelector.fits(mid, s24fe, SelectionLimits()))
+        assertEquals("mid-e2b", ModelSelector.recommendDownload(s24fe, catalog)!!.id)
+    }
+
+    @Test
+    fun `groups the catalog by what fits this phone`() {
+        val g = ModelSelector.groupForDevice(catalog, totalRamMb = 7_168)
+        assertEquals(8, g.ramGb)
+        assertEquals("mid-e2b", g.recommended!!.id)
+        assertEquals(listOf("small-1b"), g.alsoRuns.map { it.id })
+        assertEquals(listOf("large-e4b" to "Needs 12 GB RAM, this phone has 8 GB"), g.tooBig.map { it.first.id to it.second })
+
+        val tiny = ModelSelector.groupForDevice(catalog, totalRamMb = 3_700)
+        assertNull(tiny.recommended)
+        assertEquals(3, tiny.tooBig.size)
+    }
 }

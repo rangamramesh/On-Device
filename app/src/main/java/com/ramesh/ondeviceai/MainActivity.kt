@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ramesh.ondeviceai.background.BackgroundBenchmarks
 import com.ramesh.ondeviceai.benchmark.BenchmarkScreen
 import com.ramesh.ondeviceai.benchmark.ModelsScreen
 import com.ramesh.ondeviceai.ui.AiViewModel
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        BackgroundBenchmarks.apply(this) // idle-time benchmarks, on unless turned off in Benchmark
         val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         val start = if (prefs.getBoolean(KEY_ONBOARDED, false)) Destination.Chat else Destination.Welcome
         setContent {

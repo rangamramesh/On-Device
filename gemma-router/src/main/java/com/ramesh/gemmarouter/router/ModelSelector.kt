@@ -6,6 +6,7 @@ import com.ramesh.gemmarouter.benchmark.BenchmarkPrompts
 import com.ramesh.gemmarouter.benchmark.BenchmarkResult
 import com.ramesh.gemmarouter.benchmark.BenchmarkRunner
 import com.ramesh.gemmarouter.device.DeviceProfile
+import com.ramesh.gemmarouter.device.marketedRamGb
 import com.ramesh.gemmarouter.models.ModelCatalog
 import com.ramesh.gemmarouter.models.ModelSpec
 
@@ -31,6 +32,14 @@ data class Candidate(val spec: ModelSpec, val backend: ComputeBackend) {
     override fun toString() = "${spec.id}/$backend"
 }
 
+/** The catalog sorted for one phone; see [ModelSelector.groupForDevice]. */
+data class ModelGroups(
+    val ramGb: Int,
+    val recommended: ModelSpec?,
+    val alsoRuns: List<ModelSpec>,
+    val tooBig: List<Pair<ModelSpec, String>>,
+)
+
 /** Speed measured by a quick probe run. */
 data class ProbeResult(val decodeTokensPerSecond: Double, val timeToFirstTokenMs: Double)
 
@@ -55,6 +64,23 @@ object ModelSelector {
             .sortedByDescending { it.sizeBytes }
             .flatMap { spec -> backendsFor(profile, limits).map { Candidate(spec, it) } }
 
+    /**
+     * Sorts the catalog for the Models screen by total RAM only (free RAM changes from minute to
+     * minute, so it would make the list jump): the best model that fits, the other models that
+     * fit, and the ones too big for this phone with the reason.
+     */
+    fun groupForDevice(catalog: ModelCatalog, totalRamMb: Long): ModelGroups {
+        val ramGb = marketedRamGb(totalRamMb)
+        val (fit, tooBig) = catalog.models.partition { ramGb >= it.minRamGb }
+        val best = fit.sortedByDescending { it.sizeBytes }
+        return ModelGroups(
+            ramGb = ramGb,
+            recommended = best.firstOrNull(),
+            alsoRuns = best.drop(1),
+            tooBig = tooBig.sortedBy { it.minRamGb }.map { it to "Needs ${it.minRamGb} GB RAM, this phone has $ramGb GB" },
+        )
+    }
+
     /** The model to suggest downloading: the largest that fits, or null if none does. */
     fun recommendDownload(profile: DeviceProfile, catalog: ModelCatalog, limits: SelectionLimits = SelectionLimits()): ModelSpec? =
         candidates(profile, catalog, limits).firstOrNull()?.spec
@@ -64,7 +90,7 @@ object ModelSelector {
         val totalMb = profile.info.totalRamMb
         return when {
             limits.requireImages && !spec.supportsImages -> "${spec.id}: no image support"
-            totalMb < spec.minRamGb * 1024L -> "${spec.id}: needs ${spec.minRamGb} GB RAM, phone has ${totalMb / 1024} GB"
+            marketedRamGb(totalMb) < spec.minRamGb -> "${spec.id}: needs ${spec.minRamGb} GB RAM, phone has ${marketedRamGb(totalMb)} GB"
             profile.availableRamMb < spec.sizeMb + limits.ramHeadroomMb ->
                 "${spec.id}: needs ${spec.sizeMb + limits.ramHeadroomMb} MB free RAM, only ${profile.availableRamMb} MB free"
             else -> null

@@ -1,5 +1,6 @@
 package com.ramesh.ondeviceai.ui
 
+import com.ramesh.ondeviceai.background.EngineGuard
 import android.content.Context
 import android.graphics.Bitmap
 import android.app.Application
@@ -190,6 +191,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
 
     fun initEngine(context: Context) {
         if (_uiState.value.engineState is EngineState.Ready) return
+        EngineGuard.chatLoaded.set(true) // background benchmarks wait while the chat holds a model
 
         viewModelScope.launch(Dispatchers.IO) {
             val model = ModelFiles.resolve(context)
@@ -221,6 +223,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
     fun releaseEngine() {
         stopGeneration()
         engine.close()
+        EngineGuard.chatLoaded.set(false)
     }
 
     /** Switches where answers come from; applies from the next message and is remembered. */
@@ -344,6 +347,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
 
     override fun onCleared() {
         super.onCleared()
+        EngineGuard.chatLoaded.set(false)
         tts?.stop()
         tts?.shutdown()
         speechRecognizer?.destroy()

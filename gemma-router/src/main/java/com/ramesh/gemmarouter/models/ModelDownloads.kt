@@ -67,6 +67,20 @@ object ModelDownloads {
         WorkManager.getInstance(context).cancelUniqueWork(workName(spec))
     }
 
+    /**
+     * Deletes [spec]'s file (and any half-finished download) to free space, e.g. to try another
+     * model. Forgets finished download records so the screen shows "Download" again.
+     * @return bytes freed.
+     */
+    fun delete(context: Context, spec: ModelSpec): Long {
+        cancel(context, spec)
+        val dir = File(modelsDir(context), spec.id)
+        val freed = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+        dir.deleteRecursively()
+        WorkManager.getInstance(context).pruneWork()
+        return freed
+    }
+
     /** Live state of [spec]'s download. */
     fun observe(context: Context, spec: ModelSpec): Flow<DownloadState> =
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(workName(spec)).map { infos ->
