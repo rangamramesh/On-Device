@@ -66,6 +66,8 @@ class RedesignTest {
         assertEquals("584 MB · needs 6 GB RAM", modelDetails(spec.copy(sizeBytes = 584_417_280, minRamGb = 6, supportsImages = false)))
         assertEquals(listOf("Text", "Image"), com.ramesh.ondeviceai.benchmark.modelCapabilities(spec))
         assertEquals(listOf("Text"), com.ramesh.ondeviceai.benchmark.modelCapabilities(spec.copy(supportsImages = false)))
+        assertEquals("584 MB", com.ramesh.ondeviceai.benchmark.bytesText(584_417_280))
+        assertEquals("3.7 GB", com.ramesh.ondeviceai.benchmark.bytesText(3_655_827_456))
         val rows = com.ramesh.ondeviceai.benchmark.modelInfoRows(spec.copy(supportsImages = false), "Runs on this phone", "Downloaded").toMap()
         assertEquals("Text only. Questions with images are answered in the cloud.", rows["Works with"])
         assertEquals("Phones with 8 GB RAM or more", rows["Memory needed"])
