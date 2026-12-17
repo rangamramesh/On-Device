@@ -62,6 +62,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.ramesh.gemmarouter.models.DownloadState
+import com.ramesh.gemmarouter.models.HuggingFaceApi
+import androidx.compose.runtime.LaunchedEffect
 import com.ramesh.gemmarouter.models.HuggingFaceTokens
 import com.ramesh.gemmarouter.models.LicenseAcceptance
 import com.ramesh.gemmarouter.models.ModelCatalog
@@ -93,8 +95,16 @@ fun ModelsScreen(onBack: () -> Unit) {
 fun ModelsSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val catalog = remember { runCatching { ModelCatalog.loadDefault(context) }.getOrNull() } ?: return
+    val baseCatalog = remember { runCatching { ModelCatalog.loadDefault(context) }.getOrNull() } ?: return
     val tokens = remember { HuggingFaceTokens.forDevice(context) }
+    // Licence and "needs accepted terms" as Hugging Face reports them now (cached for offline use)
+    var remoteInfo by remember { mutableStateOf(ModelLicenceCache.load(context)) }
+    LaunchedEffect(Unit) {
+        remoteInfo = withContext(Dispatchers.IO) { ModelLicenceCache.refresh(context, baseCatalog.models, tokens.get()) }
+    }
+    val catalog = remember(baseCatalog, remoteInfo) {
+        ModelCatalog(baseCatalog.models.map { HuggingFaceApi.withRemote(it, remoteInfo[it.id]) })
+    }
     val acceptance = remember { LicenseAcceptance.forDevice(context) }
     val totalRamMb = remember { runCatching { DeviceProfiler.read(context).info.totalRamMb }.getOrDefault(0L) }
     val groups = remember(catalog, totalRamMb) { ModelSelector.groupForDevice(catalog, totalRamMb) }
@@ -132,7 +142,7 @@ fun ModelsSection() {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TokenField(hasToken = hasToken, onSave = { tokens.save(it); hasToken = true }, onClear = { tokens.clear(); hasToken = false })
-            InfoBanner(BannerKind.Info, "Downloads use Wi-Fi only and resume if interrupted.")
+            InfoBanner(BannerKind.Info, "Downloads use Wi-Fi only, resume if interrupted and are checked against Hugging Face's fingerprint of the file.")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Keep only one model", style = MaterialTheme.typography.titleSmall)
@@ -233,7 +243,7 @@ fun ModelsSection() {
         AlertDialog(
             onDismissRequest = { askTermsFor = null },
             icon = { Icon(AppIcons.Lock, null, tint = MaterialTheme.colorScheme.secondary) },
-            title = { Text("Accept the Gemma Terms?") },
+            title = { Text("Accept the ${spec.license}?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${spec.displayName} is provided under the ${spec.license}. To download it you must agree to them, and your Hugging Face account must have accepted them on the model's page too.")
@@ -479,4 +489,25 @@ private fun replacedBy(context: android.content.Context, catalog: ModelCatalog, 
 /** "584 MB" / "3.7 GB" */
 internal fun bytesText(bytes: Long): String =
     if (bytes >= 1_000_000_000) String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1e9) else "${bytes / 1_000_000} MB"
+
+/** Licence and gating per model from Hugging Face, kept so the screen is right offline too. */
+internal object ModelLicenceCache {
+    private fun prefs(context: android.content.Context) = context.getSharedPreferences("hf_model_info", android.content.Context.MODE_PRIVATE)
+
+    fun load(context: android.content.Context): Map<String, HuggingFaceApi.RemoteModel> =
+        prefs(context).all.mapNotNull { (id, v) ->
+            (v as? String)?.split('|')?.takeIf { it.size == 2 }?.let { id to HuggingFaceApi.RemoteModel(it[0].ifEmpty { null }, it[1] == "1") }
+        }.toMap()
+
+    /** Asks Hugging Face for each model; keeps the old answer when a request fails. */
+    fun refresh(context: android.content.Context, models: List<ModelSpec>, token: String?): Map<String, HuggingFaceApi.RemoteModel> {
+        val api = HuggingFaceApi()
+        val edit = prefs(context).edit()
+        for (m in models) {
+            api.model(m, token)?.let { edit.putString(m.id, "${it.licenseId.orEmpty()}|${if (it.gated) "1" else "0"}") }
+        }
+        edit.apply() // the in-memory values update at once
+        return load(context)
+    }
+}
 
