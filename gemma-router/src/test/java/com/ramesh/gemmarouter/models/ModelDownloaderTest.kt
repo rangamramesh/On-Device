@@ -8,6 +8,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -57,8 +58,11 @@ class ModelDownloaderTest {
     private fun shaOf(bytes: ByteArray) =
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    private fun downloader(free: Long = Long.MAX_VALUE, scheduler: kotlinx.coroutines.test.TestCoroutineScheduler) =
-        ModelDownloader(freeBytes = { free }, ioDispatcher = StandardTestDispatcher(scheduler))
+    private fun downloader(
+        free: Long = Long.MAX_VALUE,
+        scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
+        remoteSha: String? = null,
+    ) = ModelDownloader(freeBytes = { free }, ioDispatcher = StandardTestDispatcher(scheduler), remoteSha256 = { _, _ -> remoteSha })
 
     @Test
     fun `downloads, verifies the checksum and renames into place`() = runTest {
@@ -105,6 +109,23 @@ class ModelDownloaderTest {
         assertTrue(e.message!!.startsWith("Checksum mismatch"))
         assertFalse(e.retryable)
         assertFalse(File(File(dir, "test-model"), "model.litertlm.part").exists())
+    }
+
+    @Test
+    fun `without a pinned checksum, the one from Hugging Face is checked`() = runTest {
+        val good = downloader(scheduler = testScheduler, remoteSha = shaOf(content))
+        val dir = tmp.newFolder()
+        assertTrue(good.download(spec(), dir, url = url).isFile)
+
+        val bad = downloader(scheduler = testScheduler, remoteSha = "0".repeat(64))
+        val dir2 = tmp.newFolder()
+        try {
+            bad.download(spec(), dir2, url = url)
+            fail("expected a checksum mismatch")
+        } catch (e: DownloadException) {
+            assertTrue(e.message!!.contains("Checksum mismatch"))
+            assertFalse(e.retryable)
+        }
     }
 
     @Test

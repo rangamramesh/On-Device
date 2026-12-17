@@ -37,6 +37,8 @@ class DownloadException(message: String, val retryable: Boolean = false, cause: 
 class ModelDownloader(
     private val openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
     private val freeBytes: (File) -> Long = { it.usableSpace },
+    /** The file's SHA-256 from Hugging Face, used when the catalog has none; replaceable in tests. */
+    private val remoteSha256: (ModelSpec, String?) -> String? = { spec, token -> HuggingFaceApi().file(spec, token)?.sha256 },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
@@ -79,6 +81,8 @@ class ModelDownloader(
             )
         }
 
+        // The checksum to verify against: pinned in the catalog, else read from Hugging Face before downloading
+        val expectedSha = spec.sha256 ?: remoteSha256(spec, authToken)
         if (part.length() < spec.sizeBytes) fetch(URL(url), part, spec, authToken, onProgress)
 
         if (part.length() != spec.sizeBytes) {
@@ -87,7 +91,7 @@ class ModelDownloader(
                 retryable = true,
             )
         }
-        spec.sha256?.let { expected ->
+        expectedSha?.let { expected ->
             val actual = sha256Of(part)
             if (actual != expected) {
                 part.delete()
