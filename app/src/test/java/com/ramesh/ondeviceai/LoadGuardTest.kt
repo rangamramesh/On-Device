@@ -3,6 +3,8 @@ package com.ramesh.ondeviceai
 import com.ramesh.gemmarouter.ComputeBackend
 import com.ramesh.gemmarouter.models.KeyValueStore
 import com.ramesh.ondeviceai.data.LoadGuard
+import com.ramesh.ondeviceai.telemetry.ExitReasons
+import org.junit.Assert.assertNull
 import com.ramesh.ondeviceai.ui.components.sampleSizeFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,17 +22,16 @@ class LoadGuardTest {
     @Test
     fun `a load that crashed the app is skipped next time`() {
         val kv = MapStore()
-        var guard = LoadGuard(kv, "1.0")
-        assertEquals(listOf(ComputeBackend.GPU, ComputeBackend.CPU), guard.backendsToTry(path, gpuFirst = true))
+        assertEquals(listOf(ComputeBackend.GPU, ComputeBackend.CPU), LoadGuard(kv, "1.0", pid = 100).backendsToTry(path, gpuFirst = true))
 
-        guard.begin(path, ComputeBackend.GPU) // app dies here: end() never runs
-        guard = LoadGuard(kv, "1.0") // next start
-        guard.recordCrashIfAny()
+        LoadGuard(kv, "1.0", pid = 100).begin(path, ComputeBackend.GPU) // process 100 dies here
+        var guard = LoadGuard(kv, "1.0", pid = 200) // next start, unknown reason (older Android)
+        assertEquals("GPU", guard.recordCrashIfAny()!!.backend)
         assertEquals(listOf(ComputeBackend.CPU), guard.backendsToTry(path, gpuFirst = true))
 
-        guard.begin(path, ComputeBackend.CPU) // crashes again
-        guard = LoadGuard(kv, "1.0")
-        guard.recordCrashIfAny()
+        guard.begin(path, ComputeBackend.CPU) // process 200 is killed for memory
+        guard = LoadGuard(kv, "1.0", pid = 300, exitReason = { if (it == 200) ExitReasons.LOW_MEMORY else null })
+        assertEquals(ExitReasons.LOW_MEMORY, guard.recordCrashIfAny()!!.reason)
         assertTrue(guard.backendsToTry(path, gpuFirst = true).isEmpty()) // paused: the app opens anyway
 
         guard.forget(path) // Retry
@@ -38,17 +39,44 @@ class LoadGuardTest {
     }
 
     @Test
+    fun `a load still running in this process is not a crash`() {
+        val kv = MapStore()
+        val worker = LoadGuard(kv, "1.0", pid = 100)
+        worker.begin(path, ComputeBackend.GPU) // background benchmark loading
+        val chat = LoadGuard(kv, "1.0", pid = 100) // the chat opens in the same process
+        assertNull(chat.recordCrashIfAny())
+        assertEquals(2, chat.backendsToTry(path, true).size)
+    }
+
+    @Test
+    fun `closing the app during a load is not a crash`() {
+        val kv = MapStore()
+        LoadGuard(kv, "1.0", pid = 100).begin(path, ComputeBackend.GPU)
+        val next = LoadGuard(kv, "1.0", pid = 200, exitReason = { ExitReasons.USER_REQUESTED })
+        assertNull(next.recordCrashIfAny())
+        assertEquals(2, next.backendsToTry(path, true).size)
+        assertNull(next.recordCrashIfAny()) // the marker is gone
+    }
+
+    @Test
     fun `a load that finished leaves no crash, and an app update clears old ones`() {
         val kv = MapStore()
-        val guard = LoadGuard(kv, "1.0")
+        val guard = LoadGuard(kv, "1.0", pid = 100)
         guard.begin(path, ComputeBackend.GPU); guard.end()
-        guard.recordCrashIfAny()
+        assertNull(LoadGuard(kv, "1.0", pid = 200).recordCrashIfAny())
         assertEquals(2, guard.backendsToTry(path, true).size)
 
         guard.begin(path, ComputeBackend.GPU)
-        LoadGuard(kv, "1.0").recordCrashIfAny()
-        assertEquals(listOf(ComputeBackend.CPU), LoadGuard(kv, "1.0").backendsToTry(path, true))
-        assertEquals(2, LoadGuard(kv, "1.1").backendsToTry(path, true).size) // a new version may fix it
+        LoadGuard(kv, "1.0", pid = 200).recordCrashIfAny()
+        assertEquals(listOf(ComputeBackend.CPU), LoadGuard(kv, "1.0", pid = 200).backendsToTry(path, true))
+        assertEquals(2, LoadGuard(kv, "1.1", pid = 200).backendsToTry(path, true).size) // a new version may fix it
+    }
+
+    @Test
+    fun `markers from older versions without a process id still count`() {
+        val kv = MapStore()
+        kv.put("loading", "1.0|$path|GPU")
+        assertEquals("GPU", LoadGuard(kv, "1.0", pid = 5).recordCrashIfAny()!!.backend)
     }
 
     @Test

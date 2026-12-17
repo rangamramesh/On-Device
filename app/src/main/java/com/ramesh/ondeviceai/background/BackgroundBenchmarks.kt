@@ -254,6 +254,7 @@ object BackgroundBenchmarks {
 
     /** User said yes to sharing: remember it and upload what's waiting. */
     fun acceptSharing(context: Context) {
+        com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.SHARE_CHOICE, "choice" to "yes")
         SharingConsent(PrefsStore(context, "gemma_router_sharing")).isOptedIn = true
         BackgroundStore(context).consentAsked = true
         enqueueSync(context)
@@ -261,6 +262,7 @@ object BackgroundBenchmarks {
 
     /** User said not now: don't ask again and forget the waiting results. */
     fun declineSharing(context: Context) {
+        com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.SHARE_CHOICE, "choice" to "not_now")
         BackgroundStore(context).apply { consentAsked = true; pendingBestTokensPerSecond = 0.0; pendingModel = "" }
         pendingPayloads(context).forEach { it.delete() }
     }
@@ -322,6 +324,7 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
         check("Measuring ${model.name} on $backend… (a few minutes)")
         val guard = com.ramesh.ondeviceai.data.LoadGuard.forDevice(ctx)
         guard.recordCrashIfAny()
+        com.ramesh.ondeviceai.telemetry.Telemetry.modelContext(ctx, model.path, backend.name, "background_benchmark")
         guard.begin(model.path, backend)
         EngineGuard.benchmarkRunning.set(true)
         val results = try {
@@ -350,6 +353,7 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
             EngineGuard.benchmarkRunning.set(false)
         }
         com.ramesh.ondeviceai.data.BackendCheck.recordCpuMemory(ctx, model.path, results)
+        com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.BENCHMARK_DONE, "model" to model.path, "backend" to backend.name, "trigger" to "background", "decode_tps" to (results.maxOfOrNull { it.decodeTokensPerSecond } ?: 0.0))
 
         // Numbers from a hot phone aren't typical: try again later
         if (!results.all { it.isRepresentative }) {

@@ -1,5 +1,7 @@
 package com.ramesh.ondeviceai.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +55,16 @@ fun WelcomeScreen(onGetModel: () -> Unit, onSkip: () -> Unit, onTerms: () -> Uni
                     Icon(AppIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Get a model")
                 }
                 TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth()) { Text("I already copied a model with adb") }
+                // Usage statistics are off until the user ticks this (or turns them on in Privacy)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                var usage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.ramesh.ondeviceai.telemetry.TelemetryConsent(context).usageStats) }
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    androidx.compose.material3.Checkbox(checked = usage, onCheckedChange = {
+                        usage = it
+                        com.ramesh.ondeviceai.telemetry.Telemetry.setUsageStats(context, it)
+                    })
+                    Text("Help improve the app with anonymous usage statistics (no chats, no ads). You can change this in Privacy.", style = MaterialTheme.typography.bodySmall)
+                }
                 TextButton(onClick = onTerms, modifier = Modifier.fillMaxWidth()) {
                     Text("By continuing you agree to the Terms of Use", style = MaterialTheme.typography.bodySmall)
                 }

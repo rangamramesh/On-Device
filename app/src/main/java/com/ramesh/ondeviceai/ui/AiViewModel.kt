@@ -227,6 +227,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
             var loadedOn: ComputeBackend? = null
             for (backend in plan) {
                 if (loadedOn != null) break
+                com.ramesh.ondeviceai.telemetry.Telemetry.modelContext(context, model.path, backend.name, "chat_load")
+                val loadStarted = System.currentTimeMillis()
                 guard.begin(model.path, backend)
                 try {
                     engine.load(
@@ -244,6 +246,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
                     guard.end()
                 }
                 val state = engine.state.value
+                val loadSeconds = (System.currentTimeMillis() - loadStarted) / 1000
+                com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.MODEL_LOAD, "model" to model.path, "backend" to backend.name, "ok" to (state == EngineState.Ready), "seconds" to loadSeconds)
+                if (state != EngineState.Ready) com.ramesh.ondeviceai.telemetry.Telemetry.nonFatal(IllegalStateException("Model load failed on $backend: ${(state as? EngineState.Error)?.message?.take(160)}"))
                 if (state == EngineState.Ready) {
                     loadedOn = backend
                     modelSupportsImages = engine.imagesEnabled // false if the image part couldn't load on this phone
@@ -277,6 +282,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
     fun setRoutingPolicy(policy: RoutingPolicy) {
         router.policy = policy
         RoutingPolicyStore.save(getApplication(), policy)
+        com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.MODE_CHANGED, "mode" to policy.name)
         _uiState.update { it.copy(routingPolicy = policy) }
     }
 
@@ -369,6 +375,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
 
                 // The answer is complete: save once and speak once
                 updateMessage(placeholderId) { it.copy(isStreaming = false) }
+                _uiState.value.messages.firstOrNull { it.id == placeholderId }?.let { m ->
+                    com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.ANSWER, "source" to m.source?.name, "reason" to m.fallbackReason?.name, "has_image" to (image != null))
+                }
                 ChatHistoryManager.saveMessages(context, _uiState.value.messages.filter { !it.isStreaming })
 
                 if (_uiState.value.isVoiceEnabled && finalResponse.isNotBlank()) {

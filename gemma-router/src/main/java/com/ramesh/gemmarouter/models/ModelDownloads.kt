@@ -167,6 +167,13 @@ object ModelDownloads {
             else -> DownloadState.NotStarted
         }
 
+    /**
+     * Called after each successful download with the time it took (seconds), e.g. for the app's
+     * usage statistics. Errors in it are ignored.
+     */
+    @Volatile
+    var onDownloaded: ((ModelSpec, Long) -> Unit)? = null
+
     internal fun workName(spec: ModelSpec) = "gemma-router-download-${spec.id}"
 
     internal const val TAG = "gemma-router-download"
@@ -196,12 +203,14 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
     override suspend fun doWork(): Result {
         val id = inputData.getString(ModelDownloads.KEY_MODEL_ID) ?: return failure("No model id")
         val spec = ModelCatalog.loadDefault(applicationContext).byId(id) ?: return failure("Unknown model '$id'")
+        val started = System.currentTimeMillis()
         return try {
             val file = ModelDownloader().download(
                 spec = spec,
                 modelsDir = ModelDownloads.modelsDir(applicationContext),
                 authToken = HuggingFaceTokens.forDevice(applicationContext).get(),
             ) { progress -> setProgressAsync(workDataOf(ModelDownloads.KEY_DOWNLOADED to progress.downloadedBytes)) }
+            runCatching { ModelDownloads.onDownloaded?.invoke(spec, (System.currentTimeMillis() - started) / 1000) }
             Result.success(workDataOf(ModelDownloads.KEY_PATH to file.absolutePath))
         } catch (e: DownloadException) {
             if (e.retryable && runAttemptCount < ModelDownloads.MAX_ATTEMPTS) Result.retry() else failure(e.message ?: "Download failed")

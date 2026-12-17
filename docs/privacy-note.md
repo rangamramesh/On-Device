@@ -32,3 +32,14 @@ downloads a model, never changes the user's model, and stops as soon as the phon
 Results stay on the phone until the user answers a one-time question ("Share the speeds
 anonymously?"). Share sends them, and future ones, with the same anonymous payload as a manual
 share (marked `-background` in `libraryVersion`); "Not now" deletes them and doesn't ask again.
+
+## Crash reports and usage statistics
+
+See `docs/telemetry.md` for the full list. In short:
+
+- **Crash reports** (Firebase Crashlytics, on by default, switch in Privacy): crashes, native
+  crashes in the AI engine, and runs that Android ended for memory or freezes. With the phone
+  model, Android version, model id, backend, free memory and heat. No chats.
+- **Usage statistics** (Google Analytics for Firebase, off until the user turns them on): seven
+  events with short codes and numbers only. Advertising ID, ad storage and personalisation off.
+

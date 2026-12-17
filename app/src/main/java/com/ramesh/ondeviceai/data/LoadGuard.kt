@@ -10,16 +10,35 @@ import com.ramesh.gemmarouter.models.KeyValueStore
  * memory can't be caught), so the app doesn't close again on every start:
  * GPU crashed → try CPU next time; CPU crashed too → pause the model until the user retries.
  *
- * A marker is written before each load and removed after it returns. A marker still there at the
- * next start means that load took the app down.
+ * A marker with the app's process id is written before each load and removed after it returns.
+ * A marker left by a process that has ended means that process ended during the load. It only
+ * counts as a crash if Android says the process crashed or was killed (for memory, or frozen);
+ * a marker of the process that is still running (e.g. a background benchmark while the chat
+ * opens), or of one the user closed, is not a crash.
  */
-class LoadGuard(private val store: KeyValueStore, private val appVersion: String) {
+class LoadGuard(
+    private val store: KeyValueStore,
+    private val appVersion: String,
+    private val pid: Int = 0,
+    /** Android's recorded reason a process ended ([ExitReasons]), or null if unknown. */
+    private val exitReason: (Int) -> Int? = { null },
+) {
 
-    /** Call before loading: turns a leftover marker into a crash record. */
-    fun recordCrashIfAny() {
-        val marker = store.get(LOADING) ?: return
-        store.put(CRASHED + marker, "1")
+    /** What [recordCrashIfAny] found: the load that took the app down, and Android's reason if known. */
+    data class Crash(val model: String, val backend: String, val reason: Int?)
+
+    /** Call before loading: turns a marker left by a crashed process into a crash record. */
+    fun recordCrashIfAny(): Crash? {
+        val raw = store.get(LOADING) ?: return null
+        val markerPid = raw.substringBefore('|').toIntOrNull()
+        if (markerPid != null && markerPid == pid) return null // our own process is still loading: no crash
+        val key = if (markerPid != null) raw.substringAfter('|') else raw // older markers had no process id
         store.put(LOADING, null)
+        val reason = markerPid?.let(exitReason)
+        if (reason != null && !com.ramesh.ondeviceai.telemetry.ExitReasons.isCrash(reason)) return null // closed by the user, updated, …
+        store.put(CRASHED + key, "1")
+        val parts = key.split('|')
+        return Crash(model = parts.getOrNull(1)?.substringAfterLast('/').orEmpty(), backend = parts.getOrNull(2).orEmpty(), reason = reason)
     }
 
     /** Backends still worth trying for [path], best first. Empty = the model is paused on this phone. */
@@ -30,7 +49,7 @@ class LoadGuard(private val store: KeyValueStore, private val appVersion: String
     /** True when [backend] crashed the app before for [path]. */
     fun crashed(path: String, backend: ComputeBackend): Boolean = store.get(CRASHED + key(path, backend)) != null
 
-    fun begin(path: String, backend: ComputeBackend) = store.put(LOADING, key(path, backend))
+    fun begin(path: String, backend: ComputeBackend) = store.put(LOADING, "$pid|" + key(path, backend))
 
     fun end() = store.put(LOADING, null)
 
@@ -44,7 +63,13 @@ class LoadGuard(private val store: KeyValueStore, private val appVersion: String
         private const val CRASHED = "crashed:"
 
         fun forDevice(context: Context): LoadGuard {
-            return LoadGuard(CommitStore(context.getSharedPreferences("load_guard", Context.MODE_PRIVATE)), buildId(context))
+            val app = context.applicationContext
+            return LoadGuard(
+                CommitStore(app.getSharedPreferences("load_guard", Context.MODE_PRIVATE)),
+                buildId(app),
+                pid = android.os.Process.myPid(),
+                exitReason = { p -> com.ramesh.ondeviceai.telemetry.ExitReasons.reasonFor(app, p) },
+            )
         }
     }
 }
