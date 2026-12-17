@@ -1,0 +1,50 @@
+# Keeps GitHub storage small: only the APKs of the newest 3 builds are kept, every other
+# artifact (older APKs, test and lint reports) is deleted. Runs after each CI build, daily, and
+# by hand (Actions > Clean up artifacts > Run workflow). Artifacts can't be recovered once deleted.
+name: Clean up artifacts
+
+on:
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "Number of newest APK builds to keep"
+        default: "3"
+
+permissions:
+  actions: write
+
+concurrency:
+  group: cleanup-artifacts
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all artifacts except the newest APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: ${{ inputs.keep || '3' }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | [.id, .name, .created_at, .expired, .size_in_bytes] | @tsv' > all.tsv
+          echo "Artifacts found: $(wc -l < all.tsv)"
+          # Newest APKs first; keep $KEEP of them
+          grep -P '\tapp-debug-apk\t' all.tsv | awk -F'\t' '$4=="false"' | sort -t$'\t' -k3,3r | head -n "$KEEP" | cut -f1 > keep.txt || true
+          echo "Keeping:"; grep -Ff keep.txt all.tsv | cut -f2,3 || true
+          deleted=0; freed=0
+          while IFS=$'\t' read -r id name created expired size; do
+            grep -qx "$id" keep.txt && continue
+            if gh api -X DELETE "repos/$REPO/actions/artifacts/$id" >/dev/null 2>&1; then
+              deleted=$((deleted+1)); freed=$((freed+size))
+            else
+              echo "::warning::Could not delete artifact $id ($name)"
+            fi
+          done < all.tsv
+          echo "Deleted $deleted artifacts, freed $((freed/1048576)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
