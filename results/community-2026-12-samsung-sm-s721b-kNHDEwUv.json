@@ -1,0 +1,75 @@
+{
+ "schemaVersion": 1,
+ "source": "community",
+ "submission": "kNHDEwUvWrE4x8X3LLb3",
+ "month": "2026-12",
+ "libraryVersion": "app-1.0-background",
+ "results": [
+  {
+   "modelId": "gemma-3n-E2B-it-int4.litertlm",
+   "backend": "CPU",
+   "promptId": "short",
+   "repeats": 3,
+   "initMs": 17306.3,
+   "timeToFirstTokenMs": 1557.6,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 4.9,
+   "peakMemoryMb": 2240,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "device": {
+    "manufacturer": "samsung",
+    "model": "SM-S721B",
+    "socModel": "s5e9945",
+    "androidSdk": 37,
+    "totalRamMb": 7168,
+    "abi": "unknown"
+   }
+  },
+  {
+   "modelId": "gemma-3n-E2B-it-int4.litertlm",
+   "backend": "CPU",
+   "promptId": "medium",
+   "repeats": 3,
+   "initMs": 17306.3,
+   "timeToFirstTokenMs": 2002.8,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 5.1,
+   "peakMemoryMb": 1849,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "device": {
+    "manufacturer": "samsung",
+    "model": "SM-S721B",
+    "socModel": "s5e9945",
+    "androidSdk": 37,
+    "totalRamMb": 7168,
+    "abi": "unknown"
+   }
+  },
+  {
+   "modelId": "gemma-3n-E2B-it-int4.litertlm",
+   "backend": "CPU",
+   "promptId": "long",
+   "repeats": 3,
+   "initMs": 17306.3,
+   "timeToFirstTokenMs": 21154.7,
+   "prefillTokensPerSecond": 0.0,
+   "decodeTokensPerSecond": 4.8,
+   "peakMemoryMb": 2076,
+   "worstThermal": "NONE",
+   "representative": true,
+   "timestampMs": 0,
+   "device": {
+    "manufacturer": "samsung",
+    "model": "SM-S721B",
+    "socModel": "s5e9945",
+    "androidSdk": 37,
+    "totalRamMb": 7168,
+    "abi": "unknown"
+   }
+  }
+ ]
+}
