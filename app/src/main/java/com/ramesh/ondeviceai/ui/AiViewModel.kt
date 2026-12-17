@@ -214,7 +214,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application), Tex
             // skipped, so a model too big for the phone can't make the app close on every start.
             val guard = LoadGuard.forDevice(context)
             guard.recordCrashIfAny()
-            val plan = if (File(model.path).exists()) guard.backendsToTry(model.path, gpuFirst = true) else listOf(ComputeBackend.GPU)
+            // CPU only if the model fits in memory there: otherwise Android would kill the app mid-load
+            val plan = if (File(model.path).exists()) {
+                guard.backendsToTry(model.path, gpuFirst = true).filter { BackendCheck.blockReason(context, model.path, it) == null }
+            } else listOf(ComputeBackend.GPU)
             if (plan.isEmpty()) {
                 val msg = pausedModelMessage(modelDisplayName(model.name))
                 _uiState.update { it.copy(engineState = EngineState.Error(msg), loadNotice = msg, backendLabel = "") }

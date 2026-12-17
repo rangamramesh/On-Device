@@ -50,6 +50,8 @@ data class BenchmarkUiState(
     val share: ShareStatus = ShareStatus.Idle,
     /** Benchmarks run by themselves when the phone is idle. On by default. */
     val backgroundEnabled: Boolean = true,
+    /** Why a backend can't run this model on this phone (e.g. CPU needs too much memory); absent = OK. */
+    val blocked: Map<ComputeBackend, String> = emptyMap(),
 ) {
     /** False when the phone throttled for heat during any run: numbers are lower than normal. */
     val representative: Boolean get() = results.all { it.isRepresentative }
@@ -82,7 +84,19 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setBackend(backend: ComputeBackend) {
-        if (!_uiState.value.isRunning) _uiState.update { it.copy(backend = backend) }
+        if (!_uiState.value.isRunning && backend !in _uiState.value.blocked) _uiState.update { it.copy(backend = backend) }
+    }
+
+    /** Re-checks which backends can run the model (free memory changes); call when the screen shows. */
+    fun refreshBackends() {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val blocked = blockedBackends(app)
+            _uiState.update { s ->
+                val usable = ComputeBackend.entries.filter { it !in blocked }
+                s.copy(blocked = blocked, backend = if (s.backend in blocked && usable.isNotEmpty()) usable.first() else s.backend)
+            }
+        }
     }
 
     fun run() {
@@ -93,9 +107,16 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
 
         job = viewModelScope.launch(Dispatchers.Default) {
             BackgroundBenchmarks.yieldToUser(app)
+            val model = ModelFiles.resolve(app)
+            // Checked again here: loading a model that doesn't fit makes Android kill the app
+            com.ramesh.ondeviceai.data.BackendCheck.blockReason(app, model.path, backend)?.let { why ->
+                _uiState.update { it.copy(isRunning = false, status = "Failed: $why") }
+                return@launch
+            }
+            val guard = com.ramesh.ondeviceai.data.LoadGuard.forDevice(app)
             EngineGuard.benchmarkRunning.set(true)
+            guard.begin(model.path, backend) // if the app dies during the run, the next start knows why
             try {
-                val model = ModelFiles.resolve(app)
                 val config = InferenceConfig(
                     modelPath = model.path,
                     backend = backend,
@@ -103,6 +124,7 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
                     cacheDir = app.cacheDir.path,
                 )
                 val results = BenchmarkRunner.forDevice(app).run(config)
+                com.ramesh.ondeviceai.data.BackendCheck.recordCpuMemory(app, model.path, results)
                 val file = save(results, backend)
                 _uiState.update {
                     it.copy(isRunning = false, status = "Done.", results = results, savedFile = file.absolutePath, share = ShareStatus.Idle)
@@ -113,6 +135,7 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (e: Exception) {
                 _uiState.update { it.copy(isRunning = false, status = "Failed: ${e.localizedMessage}") }
             } finally {
+                guard.end()
                 EngineGuard.benchmarkRunning.set(false)
             }
         }
@@ -197,3 +220,10 @@ internal fun benchmarkFileName(deviceModel: String, backend: ComputeBackend, tim
     val slug = deviceModel.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "device" }
     return "bench-$slug-${backend.name.lowercase()}-$timestampMs.json"
 }
+
+/** Backends that can't run the model in use on this phone, with the reason. */
+internal fun blockedBackends(app: Application): Map<ComputeBackend, String> {
+    val model = runCatching { ModelFiles.resolve(app) }.getOrNull() ?: return emptyMap()
+    return ComputeBackend.entries.mapNotNull { b -> com.ramesh.ondeviceai.data.BackendCheck.blockReason(app, model.path, b)?.let { b to it } }.toMap()
+}
+
