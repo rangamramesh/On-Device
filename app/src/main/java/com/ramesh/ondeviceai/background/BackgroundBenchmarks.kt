@@ -311,7 +311,18 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
             return next(ctx, store, model.path, profile.gpuLikelyUsable)
         }
 
+        // Skip a backend that can't run this model here (too big for memory on CPU, or it crashed the app before)
+        com.ramesh.ondeviceai.data.BackendCheck.blockReason(ctx, model.path, backend)?.let { why ->
+            store.setRound(model.path, round.finish(backend))
+            store.recordRun(now, "${model.name} · $backend", error = "Skipped: $why")
+            check("Skipped $backend for ${model.name}: $why")
+            return next(ctx, store, model.path, profile.gpuLikelyUsable)
+        }
+
         check("Measuring ${model.name} on $backend… (a few minutes)")
+        val guard = com.ramesh.ondeviceai.data.LoadGuard.forDevice(ctx)
+        guard.recordCrashIfAny()
+        guard.begin(model.path, backend)
         EngineGuard.benchmarkRunning.set(true)
         val results = try {
             BenchmarkRunner.forDevice(ctx).run(
@@ -335,8 +346,10 @@ class BackgroundBenchmarkWorker(context: Context, params: WorkerParameters) : Co
                 Result.retry()
             }
         } finally {
+            guard.end()
             EngineGuard.benchmarkRunning.set(false)
         }
+        com.ramesh.ondeviceai.data.BackendCheck.recordCpuMemory(ctx, model.path, results)
 
         // Numbers from a hot phone aren't typical: try again later
         if (!results.all { it.isRepresentative }) {

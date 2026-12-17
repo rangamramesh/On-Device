@@ -27,7 +27,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        BackgroundBenchmarks.apply(this) // idle-time benchmarks, on unless turned off in Benchmark
+        // A model load or benchmark that was still running when the app died crashed it: remember that
+        com.ramesh.ondeviceai.data.LoadGuard.forDevice(this).recordCrashIfAny()
+        BackgroundBenchmarks.apply(this) // background benchmarks, on unless turned off in Benchmark
         val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         val start = if (prefs.getBoolean(KEY_ONBOARDED, false)) Destination.Chat else Destination.Welcome
         setContent {

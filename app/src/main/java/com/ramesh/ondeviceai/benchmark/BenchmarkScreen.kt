@@ -92,6 +92,7 @@ fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewMode
                 Modifier.widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                LaunchedEffect(Unit) { viewModel.refreshBackends() }
                 DeviceCard(state)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${state.modelLabel.ifEmpty { "Model" }} · backend", style = MaterialTheme.typography.titleSmall)
@@ -102,9 +103,12 @@ fun BenchmarkScreen(onBack: () -> Unit, viewModel: BenchmarkViewModel = viewMode
                                 onClick = { viewModel.setBackend(backend) },
                                 label = { Text(backend.name) },
                                 leadingIcon = if (state.backend == backend) ({ Icon(AppIcons.CheckCircle, null, Modifier.size(18.dp)) }) else null,
-                                enabled = !state.isRunning,
+                                enabled = !state.isRunning && backend !in state.blocked,
                             )
                         }
+                    }
+                    state.blocked.forEach { (backend, why) ->
+                        Text("$backend not available: $why", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (state.isRunning) RunningCard(state.status, onStop = viewModel::stop)
