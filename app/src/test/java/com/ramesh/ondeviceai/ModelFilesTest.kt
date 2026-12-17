@@ -19,18 +19,27 @@ class ModelFilesTest {
     private val big = spec("big", 3_000, images = true)
 
     @Test
-    fun `a model copied in with adb wins`() {
+    fun `a downloaded model wins over one copied in with adb`() {
         val m = ModelFiles.choose("/llm/model.litertlm", legacyExists = true, downloaded = listOf(small)) { "/models/${it.id}" }
+        assertEquals("/models/small", m.path)
+    }
+
+    @Test
+    fun `a model copied in with adb is used when nothing is downloaded`() {
+        val m = ModelFiles.choose("/llm/model.litertlm", legacyExists = true, downloaded = emptyList()) { error("unused") }
         assertEquals("/llm/model.litertlm", m.path)
         assertTrue(m.supportsImages)
     }
 
     @Test
-    fun `otherwise the smallest downloaded model, with its own image support`() {
-        val m = ModelFiles.choose("/llm/model.litertlm", legacyExists = false, downloaded = listOf(big, small)) { "/models/${it.id}" }
+    fun `the most recently downloaded model is used, with its own image support`() {
+        val times = mapOf("small" to 200L, "big" to 100L)
+        val m = ModelFiles.choose("/llm/model.litertlm", legacyExists = false, downloaded = listOf(big, small), downloadedAt = { times.getValue(it.id) }) { "/models/${it.id}" }
         assertEquals("/models/small", m.path)
         assertFalse(m.supportsImages)
         assertEquals("small", m.name)
+        val newer = ModelFiles.choose("/llm/model.litertlm", false, listOf(big, small), downloadedAt = { if (it.id == "big") 300L else 200L }) { "/models/${it.id}" }
+        assertEquals("/models/big", newer.path)
     }
 
     @Test

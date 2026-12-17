@@ -27,6 +27,7 @@ object ModelFiles {
             legacyExists = legacy.isFile,
             downloaded = downloaded,
             pathOf = { ModelDownloads.file(context, it).path },
+            downloadedAt = { ModelDownloads.file(context, it).lastModified() },
         )
     }
 
@@ -38,13 +39,15 @@ object ModelFiles {
         legacyPath: String,
         legacyExists: Boolean,
         downloaded: List<ModelSpec>,
+        downloadedAt: (ModelSpec) -> Long = { 0L },
         pathOf: (ModelSpec) -> String,
     ): ResolvedModel = when {
-        // Copied by hand: we can't know, so keep the earlier behaviour (images on).
-        legacyExists -> ResolvedModel(legacyPath, supportsImages = true, name = "model.litertlm")
-        downloaded.isNotEmpty() -> downloaded.minBy { it.sizeBytes }.let {
+        // The model the user downloaded most recently is the one they want to use
+        downloaded.isNotEmpty() -> downloaded.maxWith(compareBy<ModelSpec> { downloadedAt(it) }.thenBy { -it.sizeBytes }).let {
             ResolvedModel(pathOf(it), it.supportsImages, it.displayName)
         }
+        // Copied by hand with adb: we can't know, so keep the earlier behaviour (images on).
+        legacyExists -> ResolvedModel(legacyPath, supportsImages = true, name = "model.litertlm")
         else -> ResolvedModel(legacyPath, supportsImages = true, name = "model.litertlm")
     }
 }

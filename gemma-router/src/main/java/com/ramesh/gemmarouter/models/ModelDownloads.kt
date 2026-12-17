@@ -44,10 +44,20 @@ object ModelDownloads {
      * encrypted storage by the worker, so it is never written into WorkManager's database.
      *
      * @param wifiOnly Wait for an unmetered network, so big models don't use mobile data.
+     * @param replaceOthers Opt-in "one model at a time": once [spec] has downloaded and passed its
+     *   checks, delete every other catalog model (and [alsoDelete], e.g. a model copied by hand).
+     *   Nothing is deleted if the download fails, so the phone is never left without a model.
      * @param then Work to run once the download succeeds (e.g. benchmark the new model).
      * @throws IllegalStateException if [spec] needs a licence the user hasn't accepted yet.
      */
-    fun enqueue(context: Context, spec: ModelSpec, wifiOnly: Boolean = true, then: OneTimeWorkRequest? = null) {
+    fun enqueue(
+        context: Context,
+        spec: ModelSpec,
+        wifiOnly: Boolean = true,
+        then: OneTimeWorkRequest? = null,
+        replaceOthers: Boolean = false,
+        alsoDelete: List<String> = emptyList(),
+    ) {
         check(LicenseAcceptance.forDevice(context).isAccepted(spec)) {
             "Accept the ${spec.license} for ${spec.displayName} before downloading it."
         }
@@ -62,8 +72,16 @@ object ModelDownloads {
             .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .addTag(TAG)
             .build()
-        val chain = WorkManager.getInstance(context).beginUniqueWork(workName(spec), ExistingWorkPolicy.KEEP, request)
-        (if (then != null) chain.then(then) else chain).enqueue()
+        var chain = WorkManager.getInstance(context).beginUniqueWork(workName(spec), ExistingWorkPolicy.KEEP, request)
+        if (replaceOthers) {
+            chain = chain.then(
+                OneTimeWorkRequestBuilder<ReplaceOtherModelsWorker>()
+                    .setInputData(workDataOf(KEY_MODEL_ID to spec.id, KEY_ALSO_DELETE to alsoDelete.toTypedArray()))
+                    .build(),
+            )
+        }
+        if (then != null) chain = chain.then(then)
+        chain.enqueue()
     }
 
     fun cancel(context: Context, spec: ModelSpec) {
@@ -81,6 +99,29 @@ object ModelDownloads {
         val freed = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
         dir.deleteRecursively()
         WorkManager.getInstance(context).pruneWork()
+        return freed
+    }
+
+    /**
+     * Deletes every downloaded catalog model except [keep], plus [alsoDelete] paths.
+     * Does nothing unless [keep] is fully downloaded. @return bytes freed.
+     */
+    fun deleteOthers(context: Context, keep: ModelSpec, alsoDelete: List<String> = emptyList()): Long {
+        if (!isDownloaded(context, keep)) return 0
+        val others = runCatching { ModelCatalog.loadDefault(context).models }.getOrDefault(emptyList()).filter { it.id != keep.id }
+        var freed = 0L
+        for (other in others) {
+            val dir = File(modelsDir(context), other.id)
+            if (dir.exists()) {
+                freed += dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+                dir.deleteRecursively()
+            }
+        }
+        for (path in alsoDelete) {
+            val f = File(path)
+            if (f.isFile && f.canonicalPath != file(context, keep).canonicalPath) { freed += f.length(); f.delete() }
+        }
+        WorkManager.getInstance(context).pruneWork() // other models' cards show "Download" again
         return freed
     }
 
@@ -133,7 +174,20 @@ object ModelDownloads {
     internal const val KEY_DOWNLOADED = "downloaded"
     internal const val KEY_PATH = "path"
     internal const val KEY_ERROR = "error"
+    internal const val KEY_ALSO_DELETE = "alsoDelete"
     internal const val MAX_ATTEMPTS = 10
+}
+
+/** Runs after a successful download when "one model at a time" is on: deletes the other models. */
+class ReplaceOtherModelsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val id = inputData.getString(ModelDownloads.KEY_MODEL_ID) ?: return Result.success()
+        val spec = ModelCatalog.loadDefault(applicationContext).byId(id) ?: return Result.success()
+        val extra = inputData.getStringArray(ModelDownloads.KEY_ALSO_DELETE)?.toList().orEmpty()
+        val freed = ModelDownloads.deleteOthers(applicationContext, spec, extra)
+        android.util.Log.i("ModelDownloads", "Kept ${spec.id}, freed ${freed / 1_000_000} MB")
+        return Result.success()
+    }
 }
 
 /** Runs one download; retries on network errors so the .part file resumes. */

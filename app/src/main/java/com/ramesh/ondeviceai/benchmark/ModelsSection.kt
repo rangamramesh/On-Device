@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -104,19 +105,44 @@ fun ModelsSection() {
     var refresh by remember { mutableIntStateOf(0) } // re-reads download states after a delete
     var inUse by remember { mutableStateOf(runCatching { ModelFiles.resolve(context).name }.getOrDefault("")) }
     var accepted by remember { mutableStateOf(catalog.models.filter { acceptance.isAccepted(it) }.map { it.id }.toSet()) }
+    val modelPrefs = remember { context.getSharedPreferences("models", android.content.Context.MODE_PRIVATE) }
+    var keepOne by remember { mutableStateOf(modelPrefs.getBoolean("keep_one", true)) }
+    var askReplace by remember { mutableStateOf<ModelSpec?>(null) }
+
+    /** Downloads [spec]; with "keep only one model", the others go once it has arrived and checks out. */
+    fun enqueueDownload(spec: ModelSpec) = ModelDownloads.enqueue(
+        context, spec,
+        then = BackgroundBenchmarks.afterDownload(context, spec),
+        replaceOthers = keepOne,
+        alsoDelete = if (keepOne) listOf(ModelFiles.legacyPath(context)) else emptyList(),
+    )
+
+    fun startDownload(spec: ModelSpec) {
+        if (keepOne && replacedBy(context, catalog, spec).isNotEmpty()) askReplace = spec else enqueueDownload(spec)
+    }
 
     @Composable
     fun row(spec: ModelSpec, badge: String?, tooBigReason: String?) = key(spec.id, refresh) {
         ModelRow(
             spec, termsAccepted = spec.id in accepted, inUse = spec.displayName == inUse, badge = badge, tooBigReason = tooBigReason,
             onAskTerms = { askTermsFor = spec }, onDelete = { askDelete = spec },
-        ) { ModelDownloads.enqueue(context, spec, then = BackgroundBenchmarks.afterDownload(context, spec)) }
+        ) { startDownload(spec) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TokenField(hasToken = hasToken, onSave = { tokens.save(it); hasToken = true }, onClear = { tokens.clear(); hasToken = false })
-            InfoBanner(BannerKind.Info, "Downloads use Wi-Fi only, resume if interrupted and are checked before use.")
+            InfoBanner(BannerKind.Info, "Downloads use Wi-Fi only and resume if interrupted.")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Keep only one model", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Saves space: a new model replaces the old one once it has downloaded. Turn off to keep several, e.g. for comparing.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = keepOne, onCheckedChange = { keepOne = it; modelPrefs.edit().putBoolean("keep_one", it).apply() })
+            }
         }
         if (totalRamMb <= 0) {
             SectionTitle("Models")
@@ -140,6 +166,39 @@ fun ModelsSection() {
                 if (showTooBig) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { groups.tooBig.forEach { (spec, reason) -> row(spec, null, reason) } }
             }
         }
+    }
+
+    askReplace?.let { spec ->
+        val old = replacedBy(context, catalog, spec)
+        val oldNames = old.joinToString(" and ") { it.first }
+        val freed = old.sumOf { it.second }
+        val roomForBoth = ModelDownloads.modelsDir(context).apply { mkdirs() }.usableSpace >= spec.sizeBytes + 300_000_000L
+        AlertDialog(
+            onDismissRequest = { askReplace = null },
+            icon = { Icon(AppIcons.Download, null) },
+            title = { Text("Replace $oldNames?") },
+            text = {
+                Text(
+                    if (roomForBoth) "${spec.displayName} will replace $oldNames and free ${bytesText(freed)}. Your current model keeps working until the new one has downloaded; if the download fails, nothing is deleted."
+                    else "There isn't room for both models during the download. Delete $oldNames now (frees ${bytesText(freed)}) and then download ${spec.displayName}? Until it's ready, answers come from the cloud.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askReplace = null
+                    if (roomForBoth) enqueueDownload(spec)
+                    else scope.launch {
+                        withContext(Dispatchers.IO) {
+                            catalog.models.filter { it.id != spec.id && ModelDownloads.isDownloaded(context, it) }.forEach { ModelDownloads.delete(context, it) }
+                            java.io.File(ModelFiles.legacyPath(context)).delete()
+                        }
+                        enqueueDownload(spec)
+                        refresh++
+                    }
+                }) { Text(if (roomForBoth) "Download" else "Delete and download") }
+            },
+            dismissButton = { TextButton(onClick = { askReplace = null }) { Text("Cancel") } },
+        )
     }
 
     askDelete?.let { spec ->
@@ -189,7 +248,8 @@ fun ModelsSection() {
             confirmButton = {
                 TextButton(onClick = {
                     acceptance.accept(spec); accepted = accepted + spec.id
-                    ModelDownloads.enqueue(context, spec, then = BackgroundBenchmarks.afterDownload(context, spec)); askTermsFor = null
+                    askTermsFor = null
+                    startDownload(spec)
                 }) { Text("Agree") }
             },
             dismissButton = { TextButton(onClick = { askTermsFor = null }) { Text("Cancel") } },
@@ -407,3 +467,16 @@ internal fun downloadStatus(done: Long, total: Long): String {
     val pct = if (total > 0) (done * 100 / total) else 0
     return "$pct% · ${done / mb} of ${total / mb} MB"
 }
+
+/** Models that downloading [spec] would replace, as (name, bytes on disk). */
+private fun replacedBy(context: android.content.Context, catalog: ModelCatalog, spec: ModelSpec): List<Pair<String, Long>> {
+    val downloaded = catalog.models.filter { it.id != spec.id && ModelDownloads.isDownloaded(context, it) }
+        .map { it.displayName to ModelDownloads.file(context, it).length() }
+    val legacy = java.io.File(ModelFiles.legacyPath(context)).takeIf { it.isFile }?.let { "the model copied with adb" to it.length() }
+    return downloaded + listOfNotNull(legacy)
+}
+
+/** "584 MB" / "3.7 GB" */
+internal fun bytesText(bytes: Long): String =
+    if (bytes >= 1_000_000_000) String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1e9) else "${bytes / 1_000_000} MB"
+
