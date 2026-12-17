@@ -71,10 +71,10 @@ jobs:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7 # cleanup-artifacts.yml keeps only the newest 3 anyway
 
       - name: Upload test results
-        if: always()
+        if: failure() # only needed to see why tests failed
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-reports
@@ -82,13 +82,13 @@ jobs:
             app/build/reports/tests/
             app/build/test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Upload lint report
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: lint-report
           path: app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
