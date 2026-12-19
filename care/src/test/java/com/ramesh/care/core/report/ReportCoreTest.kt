@@ -204,3 +204,33 @@ class VitalSuggestionsTest {
         assertNull(VitalSuggestions.spokenAlternative(VitalSign(VitalType.OXYGEN_SATURATION, 96.0), t))
     }
 }
+
+class EnglishSupportTest {
+    private val en = com.ramesh.care.core.i18n.Language.EN
+
+    @Test fun `English number words`() {
+        assertEquals(listOf(140.0, 90.0), EnglishNumbers.extract("blood pressure one hundred forty over ninety"))
+        assertEquals(listOf(120.0), EnglishNumbers.extract("a hundred and twenty"))
+        assertEquals(listOf(36.8), EnglishNumbers.extract("temp thirty-six point eight"))
+        assertEquals(listOf(98.0), EnglishNumbers.extract("sats ninety eight percent"))
+        assertTrue(EnglishNumbers.extract("Mrs Miller seemed fine").isEmpty())
+    }
+
+    @Test fun `validator accepts English number words and words issues in English`() {
+        val v = VisitReportValidator()
+        assertTrue(v.validate(VisitReport(vitals = listOf(VitalSign(VitalType.PULSE, 72.0))), "pulse seventy two").issues.isEmpty())
+        val r = v.validate(VisitReport(vitals = listOf(VitalSign(VitalType.TEMPERATURE, 37.8))), "temperature 37.2")
+        assertEquals("Temperature: 37.8 was not said in the dictation. Please check.", r.issues.single().text(en))
+        assertEquals("Temperatur: 37,8 kommt im Diktat nicht vor. Bitte prüfen.", r.issues.single().message)
+        assertEquals(37.2, VitalSuggestions.spokenAlternative(VitalSign(VitalType.TEMPERATURE, 37.8), "temperature 37.2")!!.value, 1e-9)
+    }
+
+    @Test fun `English prompt and failure texts`() = runBlocking {
+        val p = ExtractionPrompt.build("pulse 72", language = en)
+        assertTrue(p.startsWith("You are a documentation assistant"))
+        assertTrue(p.contains("pulse 72"))
+        val f = VisitReportExtractor({ throw IllegalStateException("GPU lost") }).extract("pulse 72", en) as ExtractionResult.Failure
+        assertEquals("The report model failed: GPU lost", f.text(en))
+        assertEquals(ExtractionResult.FailureReason.MODEL_ERROR, f.reason)
+    }
+}

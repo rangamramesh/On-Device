@@ -60,13 +60,13 @@ class SpeechModelStore(
             val files = spec.files.values.distinct().map { name ->
                 val probe = fileSpec(spec, name, sizeBytes = 1, sha256 = null)
                 val remote = api.file(probe, null)
-                    ?: throw DownloadException("Hugging Face ist nicht erreichbar. Bitte Internetverbindung prüfen.", retryable = true)
-                if (remote.sizeBytes <= 0) throw DownloadException("$name fehlt im Modell ${spec.huggingFaceRepo} (Revision ${spec.revision.take(8)})")
+                    ?: throw DownloadException("Hugging Face is not reachable. Check the internet connection.", retryable = true)
+                if (remote.sizeBytes <= 0) throw DownloadException("$name is missing from ${spec.huggingFaceRepo} (revision ${spec.revision.take(8)})")
                 fileSpec(spec, name, remote.sizeBytes, remote.sha256)
             }
             val total = files.sumOf { it.sizeBytes }
             if (dir.usableSpace < total - bytesOnDisk(spec) + SPACE_MARGIN) {
-                throw DownloadException("Nicht genug Speicherplatz: ${total / MB} MB werden benötigt.")
+                throw DownloadException("Not enough storage: ${total / MB} MB needed")
             }
 
             var done = 0L

@@ -1,5 +1,6 @@
 package com.ramesh.care.core.pipeline
 
+import com.ramesh.care.core.i18n.Language
 import com.ramesh.care.core.report.ExtractionResult
 import com.ramesh.care.core.report.VisitReportExtractor
 import com.ramesh.care.core.speech.PcmAudio
@@ -21,7 +22,20 @@ sealed class DictationState {
     /** Finished. [extraction] may be a failure; the transcript is always kept. */
     data class Done(val transcript: Transcript, val extraction: ExtractionResult) : DictationState()
 
-    data class Failed(val message: String) : DictationState()
+    data class Failed(val reason: Reason, val detail: String? = null) : DictationState() {
+        fun text(language: Language): String {
+            val de = language == Language.DE
+            return when (reason) {
+                Reason.NO_SPEECH -> if (de) "Es wurde keine Sprache erkannt. Bitte näher am Mikrofon erneut diktieren." else "No speech was recognised. Please dictate again, closer to the microphone."
+                Reason.RECOGNITION_FAILED -> (if (de) "Spracherkennung fehlgeschlagen" else "Speech recognition failed") + (detail?.let { ": $it" } ?: ".")
+            }
+        }
+
+        /** German text, as used in logs and tests. */
+        val message: String get() = text(Language.DE)
+    }
+
+    enum class Reason { NO_SPEECH, RECOGNITION_FAILED }
 }
 
 /**
@@ -34,7 +48,6 @@ sealed class DictationState {
 class VisitDictationPipeline(
     private val speech: SpeechEngine,
     private val extractor: VisitReportExtractor,
-    private val language: String = "de",
 ) {
     private val _state = MutableStateFlow<DictationState>(DictationState.Idle)
     val state: StateFlow<DictationState> = _state.asStateFlow()
@@ -45,30 +58,30 @@ class VisitDictationPipeline(
      * Processes one recording. Only one runs at a time; a second call waits for the first.
      * @return The final state, [DictationState.Done] or [DictationState.Failed].
      */
-    suspend fun process(audio: PcmAudio): DictationState = busy.withLock {
+    suspend fun process(audio: PcmAudio, language: Language = Language.DE): DictationState = busy.withLock {
         try {
             _state.value = DictationState.Transcribing(0f)
-            val transcript = speech.transcribe(audio, language) { p ->
+            val transcript = speech.transcribe(audio, language.code) { p ->
                 _state.value = DictationState.Transcribing(p.coerceIn(0f, 1f))
             }
             if (transcript.isBlank) {
-                return finish(DictationState.Failed("Es wurde keine Sprache erkannt. Bitte näher am Mikrofon erneut diktieren."))
+                return finish(DictationState.Failed(DictationState.Reason.NO_SPEECH))
             }
             _state.value = DictationState.Extracting(transcript)
-            finish(DictationState.Done(transcript, extractor.extract(transcript.text)))
+            finish(DictationState.Done(transcript, extractor.extract(transcript.text, language)))
         } catch (e: CancellationException) {
             _state.value = DictationState.Idle
             throw e
         } catch (e: Exception) {
-            finish(DictationState.Failed("Spracherkennung fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}"))
+            finish(DictationState.Failed(DictationState.Reason.RECOGNITION_FAILED, e.message ?: e.javaClass.simpleName))
         }
     }
 
     /** Re-runs only the extraction, e.g. after the nurse corrected the transcript by hand. */
-    suspend fun reextract(transcript: Transcript): DictationState = busy.withLock {
+    suspend fun reextract(transcript: Transcript, language: Language = Language.DE): DictationState = busy.withLock {
         try {
             _state.value = DictationState.Extracting(transcript)
-            finish(DictationState.Done(transcript, extractor.extract(transcript.text)))
+            finish(DictationState.Done(transcript, extractor.extract(transcript.text, language)))
         } catch (e: CancellationException) {
             _state.value = DictationState.Idle
             throw e

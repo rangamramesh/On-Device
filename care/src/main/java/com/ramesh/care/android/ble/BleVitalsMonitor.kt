@@ -70,9 +70,9 @@ class BleVitalsMonitor(context: Context) {
      */
     @Synchronized
     fun pair(scanned: ScannedDevice) {
-        check(BlePermissions.granted(context)) { "Bluetooth-Berechtigung fehlt" }
-        val device = PairedDevice(scanned.address, scanned.displayName, scanned.kind)
-        val adapter = BlePermissions.adapter(context) ?: error("Kein Bluetooth")
+        check(BlePermissions.granted(context)) { "Bluetooth permission missing" }
+        val device = PairedDevice(scanned.address, scanned.name?.takeIf { it.isNotBlank() }, scanned.kind)
+        val adapter = BlePermissions.adapter(context) ?: error("No Bluetooth")
         val remote = adapter.getRemoteDevice(scanned.address)
         if (remote.bondState == BluetoothDevice.BOND_NONE) remote.createBond()
         store.add(device)
@@ -137,12 +137,12 @@ class BleVitalsMonitor(context: Context) {
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                setState(device.address, ConnectionState.FAILED, "Dienste nicht gefunden ($status)")
+                setState(device.address, ConnectionState.FAILED, "Services not found ($status)")
                 return
             }
             val service = g.getService(uuid(device.kind.serviceUuid16))
             if (service == null) {
-                setState(device.address, ConnectionState.FAILED, "Kein ${device.kind.germanName}-Standardprofil")
+                setState(device.address, ConnectionState.FAILED, "No standard ${device.kind.englishName.lowercase()} profile")
                 return
             }
             val wanted = when (device.kind) {

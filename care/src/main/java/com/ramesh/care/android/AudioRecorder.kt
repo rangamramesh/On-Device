@@ -59,13 +59,13 @@ class AudioRecorder(
      */
     @SuppressLint("MissingPermission") // checked explicitly below
     suspend fun record(): PcmAudio = withContext(Dispatchers.IO) {
-        if (!hasPermission()) throw SecurityException("Mikrofon-Berechtigung fehlt")
+        if (!hasPermission()) throw SecurityException("Microphone permission missing")
         stopRequested = false
         _elapsedSeconds.value = 0.0
 
         val rate = PcmAudio.SAMPLE_RATE
         val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minBuffer > 0) { "Mikrofon unterstützt keine 16-kHz-Aufnahme" }
+        check(minBuffer > 0) { "Microphone does not support 16 kHz recording" }
         val chunk = rate / 10 // 100 ms
         val record = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION, // tuned for speech: no AGC pumping, little processing
@@ -75,9 +75,9 @@ class AudioRecorder(
             maxOf(minBuffer, chunk * 2 * 4),
         )
         try {
-            check(record.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon ist nicht verfügbar" }
+            check(record.state == AudioRecord.STATE_INITIALIZED) { "Microphone not available" }
             record.startRecording()
-            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Mikrofon wird von einer anderen App verwendet" }
+            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone is used by another app" }
 
             val maxSamples = rate * maxSeconds
             var pcm = ShortArray(rate * 30)
@@ -86,7 +86,7 @@ class AudioRecorder(
             while (!stopRequested && count < maxSamples) {
                 ensureActive()
                 val n = record.read(buffer, 0, buffer.size)
-                if (n < 0) error("Aufnahme fehlgeschlagen (Fehler $n)")
+                if (n < 0) error("Recording failed (error $n)")
                 if (n == 0) continue
                 if (count + n > pcm.size) pcm = pcm.copyOf(minOf(maxOf(pcm.size * 2, count + n), maxSamples))
                 val take = minOf(n, maxSamples - count)

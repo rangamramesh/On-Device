@@ -28,7 +28,7 @@ object CareModels {
     }
 
     /** The best speech model for this phone, using measured speeds when there are any. */
-    fun chooseSpeechModel(context: Context, language: String = "de"): SpeechModelChoice =
+    fun chooseSpeechModel(context: Context, language: String = "en"): SpeechModelChoice =
         SpeechModelSelector().choose(
             speechCatalog(context),
             SpeechDeviceInfo(totalRamGb(context), SpeechSpeedStore(context).all()),

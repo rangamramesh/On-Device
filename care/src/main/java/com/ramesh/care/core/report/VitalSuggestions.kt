@@ -28,19 +28,19 @@ object VitalSuggestions {
 
     /** Words a nurse uses to introduce each value. */
     private val LABELS = mapOf(
-        VitalType.BLOOD_PRESSURE to listOf("blutdruck", "rr"),
-        VitalType.PULSE to listOf("puls", "herzfrequenz"),
-        VitalType.TEMPERATURE to listOf("temperatur", "temp", "fieber"),
-        VitalType.OXYGEN_SATURATION to listOf("sättigung", "sauerstoff", "spo2"),
-        VitalType.BLOOD_GLUCOSE to listOf("blutzucker", "bz", "zucker"),
-        VitalType.RESPIRATORY_RATE to listOf("atemfrequenz", "atmung"),
-        VitalType.WEIGHT to listOf("gewicht", "kilo", "kg"),
-        VitalType.PAIN_SCORE to listOf("schmerz"),
+        VitalType.BLOOD_PRESSURE to listOf("blutdruck", "rr", "blood pressure", "bp"),
+        VitalType.PULSE to listOf("puls", "herzfrequenz", "pulse", "heart rate"),
+        VitalType.TEMPERATURE to listOf("temperatur", "temp", "fieber", "temperature", "fever"),
+        VitalType.OXYGEN_SATURATION to listOf("sättigung", "sauerstoff", "spo2", "saturation", "oxygen", "sats"),
+        VitalType.BLOOD_GLUCOSE to listOf("blutzucker", "bz", "zucker", "blood sugar", "glucose", "sugar"),
+        VitalType.RESPIRATORY_RATE to listOf("atemfrequenz", "atmung", "respiratory rate", "breathing"),
+        VitalType.WEIGHT to listOf("gewicht", "kilo", "kg", "weight"),
+        VitalType.PAIN_SCORE to listOf("schmerz", "pain"),
     )
     private const val WINDOW = 50
 
     fun spokenAlternative(v: VitalSign, transcript: String): VitalSign? {
-        val all = GermanNumbers.extractWithPositions(transcript).map { it.second }
+        val all = (GermanNumbers.extract(transcript) + EnglishNumbers.extract(transcript))
         fun said(x: Double) = all.any { abs(it - x) < 0.001 }
         val mainOk = said(v.value)
         val secondary = v.secondaryValue
@@ -60,7 +60,7 @@ object VitalSuggestions {
 
     private fun numbersAfterLabel(type: VitalType, transcript: String): List<Double> {
         val lower = transcript.lowercase()
-        val numbers = GermanNumbers.extractWithPositions(transcript)
+        val numbers = GermanNumbers.extractWithPositions(transcript) + EnglishNumbers.extractWithPositions(transcript)
         val starts = LABELS.getValue(type).flatMap { label ->
             Regex("""(?<![\p{L}])${Regex.escape(label)}""").findAll(lower).map { it.range.last + 1 }.toList()
         }

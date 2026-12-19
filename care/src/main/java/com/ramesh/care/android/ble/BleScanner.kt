@@ -26,9 +26,9 @@ class BleScanner(private val context: Context) {
      */
     @SuppressLint("MissingPermission") // checked explicitly
     fun scan(): Flow<ScannedDevice> = callbackFlow {
-        check(BlePermissions.granted(context)) { "Bluetooth-Berechtigung fehlt" }
+        check(BlePermissions.granted(context)) { "Bluetooth permission missing" }
         val scanner = BlePermissions.adapter(context)?.takeIf { it.isEnabled }?.bluetoothLeScanner
-            ?: throw IllegalStateException("Bluetooth ist ausgeschaltet")
+            ?: throw IllegalStateException("Bluetooth is off")
 
         val filters = HealthDeviceKind.entries.map { kind ->
             ScanFilter.Builder().setServiceUuid(ParcelUuid(UUID.fromString(HealthDeviceKind.uuidString(kind.serviceUuid16)))).build()
@@ -42,7 +42,7 @@ class BleScanner(private val context: Context) {
             }
 
             override fun onScanFailed(errorCode: Int) {
-                close(IllegalStateException("Suche fehlgeschlagen (Fehler $errorCode)"))
+                close(IllegalStateException("Scan failed (error $errorCode)"))
             }
         }
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()

@@ -1,5 +1,7 @@
 package com.ramesh.care.core.ble
 
+import com.ramesh.care.core.i18n.Language
+
 import com.ramesh.care.core.report.ValueSource
 import com.ramesh.care.core.report.VitalSign
 import com.ramesh.care.core.report.VitalType
@@ -20,12 +22,15 @@ enum class HealthDeviceKind(
     val measurementUuid16: Int,
     val indicate: Boolean,
     val germanName: String,
+    val englishName: String,
 ) {
-    BLOOD_PRESSURE(0x1810, 0x2A35, indicate = true, germanName = "Blutdruckmessgerät"),
-    THERMOMETER(0x1809, 0x2A1C, indicate = true, germanName = "Fieberthermometer"),
-    GLUCOSE(0x1808, 0x2A18, indicate = false, germanName = "Blutzuckermessgerät"),
-    PULSE_OXIMETER(0x1822, 0x2A5E, indicate = true, germanName = "Pulsoximeter"),
-    WEIGHT_SCALE(0x181D, 0x2A9D, indicate = true, germanName = "Waage");
+    fun displayName(language: Language): String = if (language == Language.DE) germanName else englishName
+
+    BLOOD_PRESSURE(0x1810, 0x2A35, indicate = true, germanName = "Blutdruckmessgerät", englishName = "Blood pressure monitor"),
+    THERMOMETER(0x1809, 0x2A1C, indicate = true, germanName = "Fieberthermometer", englishName = "Thermometer"),
+    GLUCOSE(0x1808, 0x2A18, indicate = false, germanName = "Blutzuckermessgerät", englishName = "Blood glucose meter"),
+    PULSE_OXIMETER(0x1822, 0x2A5E, indicate = true, germanName = "Pulsoximeter", englishName = "Pulse oximeter"),
+    WEIGHT_SCALE(0x181D, 0x2A9D, indicate = true, germanName = "Waage", englishName = "Scale");
 
     companion object {
         fun fromService(uuid16: Int): HealthDeviceKind? = entries.firstOrNull { it.serviceUuid16 == uuid16 }

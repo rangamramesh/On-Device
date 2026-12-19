@@ -9,6 +9,7 @@ import android.os.Build
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.ramesh.care.core.ble.HealthDeviceKind
+import com.ramesh.care.core.i18n.Language
 import com.ramesh.care.core.report.VitalSign
 
 /** Runtime permissions Bluetooth needs on this Android version. */
@@ -33,25 +34,30 @@ object BlePermissions {
 
 /** A device found while scanning. [rssi] is the signal strength in dBm (closer to 0 = nearer). */
 data class ScannedDevice(val address: String, val name: String?, val kind: HealthDeviceKind, val rssi: Int) {
-    val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: kind.germanName
+    /** The device's own name, or its kind when it advertises none. */
+    fun displayName(language: Language): String = name?.takeIf { it.isNotBlank() } ?: kind.displayName(language)
 
-    /** "stark", "mittel", "schwach" for the list. */
-    val signalLabel: String get() = when {
-        rssi >= -60 -> "stark"
-        rssi >= -80 -> "mittel"
-        else -> "schwach"
+    /** Signal strength in three steps, for the list. */
+    val signal: Signal get() = when {
+        rssi >= -60 -> Signal.STRONG
+        rssi >= -80 -> Signal.MEDIUM
+        else -> Signal.WEAK
     }
+
+    enum class Signal { STRONG, MEDIUM, WEAK }
 }
 
-/** A device the nurse paired with the app. */
-data class PairedDevice(val address: String, val name: String, val kind: HealthDeviceKind)
+/** A device the nurse paired with the app. [name] is the device's own name, if it has one. */
+data class PairedDevice(val address: String, val name: String?, val kind: HealthDeviceKind) {
+    fun displayName(language: Language): String = name?.takeIf { it.isNotBlank() } ?: kind.displayName(language)
+}
 
 /** Measurements one device sent, with when they arrived (phone clock). */
 data class DeviceReading(val address: String, val kind: HealthDeviceKind, val vitals: List<VitalSign>, val receivedAtMillis: Long)
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, FAILED }
 
-/** What the Messgeräte screen shows for one paired device. */
+/** What the devices screen shows for one paired device. */
 data class DeviceStatus(val device: PairedDevice, val state: ConnectionState, val lastReading: DeviceReading?, val error: String? = null)
 
 /** Paired devices, kept in the app's private preferences. */
@@ -66,7 +72,7 @@ class PairedDeviceStore(context: Context) {
         val stored: List<Stored> = runCatching { gson.fromJson<List<Stored>>(prefs.getString(KEY, "[]"), listType) }.getOrNull().orEmpty()
         return stored.mapNotNull { s ->
             val kind = HealthDeviceKind.entries.firstOrNull { it.name == s.kind } ?: return@mapNotNull null
-            PairedDevice(s.address ?: return@mapNotNull null, s.name ?: kind.germanName, kind)
+            PairedDevice(s.address ?: return@mapNotNull null, s.name, kind)
         }
     }
 

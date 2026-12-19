@@ -36,7 +36,9 @@ import com.ramesh.care.android.SpeechDownloadState
 import com.ramesh.care.android.ble.ConnectionState
 import com.ramesh.care.android.ble.DeviceStatus
 import com.ramesh.care.android.ble.ScannedDevice
+import com.ramesh.care.app.i18n.LocalStrings
 import com.ramesh.care.app.ui.theme.CareIcons
+import com.ramesh.care.core.i18n.Language
 import com.ramesh.care.app.ui.theme.CareTheme
 import com.ramesh.care.core.speech.SpeechModelSpec
 import com.ramesh.gemmarouter.EngineState
@@ -56,14 +58,16 @@ class SettingsModel(
     val onDelete: (SpeechModelSpec) -> Unit,
     val onRefresh: () -> Unit,
     val onDevices: () -> Unit,
+    val onLanguage: (Language) -> Unit,
 )
 
 @Composable
 fun SettingsScreen(m: SettingsModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val extra = CareTheme.extra
+    val str = LocalStrings.current
     Column(modifier.fillMaxSize()) {
-        ScreenHeader("Modelle & Datenschutz", onBack = onBack)
+        ScreenHeader(str.modelsAndPrivacy, onBack = onBack)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item {
                 Surface(shape = RoundedCornerShape(28.dp), color = extra.successContainer, contentColor = extra.onSuccessContainer) {
@@ -72,45 +76,53 @@ fun SettingsScreen(m: SettingsModel, onBack: () -> Unit, modifier: Modifier = Mo
                             Surface(shape = CircleShape, color = extra.success, contentColor = c.onPrimary, modifier = Modifier.size(44.dp)) {
                                 Icon(CareIcons.ShieldCheck, null, Modifier.padding(11.dp))
                             }
-                            Text("Patientendaten verlassen nie das Gerät", style = MaterialTheme.typography.titleMedium)
+                            Text(str.privacyTitle, style = MaterialTheme.typography.titleMedium)
                         }
-                        listOf("Spracherkennung läuft offline", "Bericht wird offline erstellt", "Aufnahmen werden nicht gespeichert").forEach {
+                        str.privacyPoints.forEach {
                             Text("✓ $it", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
             }
             item {
+                Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainerLowest) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(str.languageTitle, style = MaterialTheme.typography.bodyLarge)
+                            Text(str.languageHelp, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        }
+                        LanguageSwitch(str.language, m.onLanguage)
+                    }
+                }
+            }
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionLabel("Spracherkennung")
+                    SectionLabel(str.speechRecognition)
                     m.speechModels.forEach { spec -> SpeechModelCard(spec, spec.id == m.recommendedId, spec.id in m.installed, m) }
                 }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionLabel("Berichterstellung")
+                    SectionLabel(str.reportWriting)
                     Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainerLowest, border = BorderStroke(1.dp, c.surfaceContainerHigh)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(m.reportModel?.name ?: "Kein Berichtsmodell", style = MaterialTheme.typography.titleMedium)
-                                    Text("Strukturierter Bericht · Gemma über LiteRT-LM", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                                    Text(m.reportModel?.name ?: str.noReportModel, style = MaterialTheme.typography.titleMedium)
+                                    Text(str.reportModelSubtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                                 }
                                 when {
-                                    m.reportState == EngineState.Ready -> Tag("Aktiv", c.primaryContainer, c.onPrimaryContainer)
-                                    m.reportModel != null -> Tag("Bereit", c.surfaceContainerHigh, c.onSurfaceVariant)
+                                    m.reportState == EngineState.Ready -> Tag(str.active, c.primaryContainer, c.onPrimaryContainer)
+                                    m.reportModel != null -> Tag(str.ready, c.surfaceContainerHigh, c.onSurfaceVariant)
                                 }
                             }
                             Text(
-                                if (m.reportModel == null) {
-                                    "Laden Sie Gemma 4 E2B in der Gemma-Router-App oder kopieren Sie es nach files/llm/model.litertlm. Ohne Modell bleibt das Diktat als Text erhalten, und Sie füllen den Bericht selbst aus."
-                                } else {
-                                    "Braucht etwa 8 GB Arbeitsspeicher. Dieses Gerät: ${formatNumber(Math.round(m.totalRamGb * 10) / 10.0)} GB."
-                                },
+                                if (m.reportModel == null) str.noReportModelHelp
+                                else str.ramHelp(formatNumber(Math.round(m.totalRamGb * 10) / 10.0, str.language)),
                                 style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                             )
                             (m.reportState as? EngineState.Error)?.let { Text(it.message, style = MaterialTheme.typography.bodySmall, color = c.error) }
-                            TextButton(onClick = m.onRefresh, contentPadding = PaddingValues(0.dp)) { Text("Erneut suchen") }
+                            TextButton(onClick = m.onRefresh, contentPadding = PaddingValues(0.dp)) { Text(str.searchAgain) }
                         }
                     }
                 }
@@ -119,7 +131,7 @@ fun SettingsScreen(m: SettingsModel, onBack: () -> Unit, modifier: Modifier = Mo
                 Surface(onClick = m.onDevices, shape = RoundedCornerShape(16.dp), color = c.surfaceContainerLowest) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(CareIcons.Bluetooth, null, tint = c.primary)
-                        Text("Messgeräte", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(str.measuringDevices, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Icon(CareIcons.Chevron, null, tint = c.outline)
                     }
                 }
@@ -131,6 +143,7 @@ fun SettingsScreen(m: SettingsModel, onBack: () -> Unit, modifier: Modifier = Mo
 @Composable
 private fun SpeechModelCard(spec: SpeechModelSpec, recommended: Boolean, installed: Boolean, m: SettingsModel) {
     val c = MaterialTheme.colorScheme
+    val str = LocalStrings.current
     val download by m.download(spec.id).collectAsState(SpeechDownloadState.NotStarted)
     // A finished background download: re-check what is installed
     LaunchedEffect(download) { if (download == SpeechDownloadState.Done && !installed) m.onRefresh() }
@@ -143,25 +156,25 @@ private fun SpeechModelCard(spec: SpeechModelSpec, recommended: Boolean, install
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(spec.displayName, style = MaterialTheme.typography.titleMedium)
-                    Text("${spec.languages.size} Sprachen · ${spec.approxSizeMb} MB", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    Text(str.languagesAndSize(spec.languages.size, spec.approxSizeMb), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                 }
-                if (installed && recommended) Tag("Aktiv", c.primaryContainer, c.onPrimaryContainer)
+                if (installed && recommended) Tag(str.active, c.primaryContainer, c.onPrimaryContainer)
             }
-            if (recommended) Tag("Empfohlen für dieses Gerät", c.surfaceContainer, c.onSurfaceVariant)
+            if (recommended) Tag(str.recommended, c.surfaceContainer, c.onSurfaceVariant)
             when (val d = download) {
                 is SpeechDownloadState.Running -> {
-                    Row { Text("Wird geladen · nur im WLAN", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); Text("${(d.fraction * 100).toInt()} %", style = MaterialTheme.typography.bodySmall) }
+                    Row { Text(str.downloading, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); Text("${(d.fraction * 100).toInt()} %", style = MaterialTheme.typography.bodySmall) }
                     LinearProgressIndicator(progress = { d.fraction }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), drawStopIndicator = {})
                 }
-                SpeechDownloadState.Queued -> Text("Wartet auf WLAN …", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                is SpeechDownloadState.Failed -> Text(d.message, style = MaterialTheme.typography.bodySmall, color = c.error)
+                SpeechDownloadState.Queued -> Text(str.waitingForWifi, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                is SpeechDownloadState.Failed -> Text(str.downloadFailed(d.message), style = MaterialTheme.typography.bodySmall, color = c.error)
                 SpeechDownloadState.Done, SpeechDownloadState.NotStarted -> Unit
             }
             if (!installed && download !is SpeechDownloadState.Running && download != SpeechDownloadState.Queued) {
-                Button(onClick = { m.onDownload(spec.id) }) { Icon(CareIcons.Download, null, Modifier.size(18.dp)); Text("  Laden (${spec.approxSizeMb} MB)") }
+                Button(onClick = { m.onDownload(spec.id) }) { Icon(CareIcons.Download, null, Modifier.size(18.dp)); Text("  " + str.download(spec.approxSizeMb)) }
             }
             if (installed) {
-                TextButton(onClick = { m.onDelete(spec) }, contentPadding = PaddingValues(0.dp)) { Text("Vom Gerät löschen") }
+                TextButton(onClick = { m.onDelete(spec) }, contentPadding = PaddingValues(0.dp)) { Text(str.deleteFromPhone) }
             }
         }
     }
@@ -183,39 +196,40 @@ class DevicesModel(
 @Composable
 fun DevicesScreen(m: DevicesModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
+    val str = LocalStrings.current
     Column(modifier.fillMaxSize()) {
-        ScreenHeader("Messgeräte", onBack = onBack)
+        ScreenHeader(str.measuringDevices, onBack = onBack)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item {
                 Text(
-                    "Bluetooth-Geräte mit Standardprofil: Blutdruck, Blutzucker, Temperatur, Pulsoximeter, Waage. Gemessene Werte kommen direkt in den Bericht.",
+                    str.devicesIntro,
                     Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
                 )
             }
             if (!m.bluetoothReady) item {
                 Surface(shape = RoundedCornerShape(16.dp), color = c.tertiaryContainer, contentColor = c.onTertiaryContainer) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Bluetooth ist aus oder nicht erlaubt.", style = MaterialTheme.typography.titleSmall)
-                        Button(onClick = m.onRequestBluetooth) { Text("Bluetooth erlauben") }
+                        Text(str.bluetoothOff, style = MaterialTheme.typography.titleSmall)
+                        Button(onClick = m.onRequestBluetooth) { Text(str.allowBluetooth) }
                     }
                 }
             }
             if (m.paired.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionLabel("Gekoppelt")
+                    SectionLabel(str.paired)
                     m.paired.forEach { PairedCard(it, m.onForget) }
                 }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("In der Nähe", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
-                        if (m.scanning) TextButton(onClick = m.onStopScan) { Text("Suche läuft … Stopp") }
-                        else TextButton(onClick = m.onScan, enabled = m.bluetoothReady) { Text("Suchen") }
+                        Text(str.nearby, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.onSurfaceVariant)
+                        if (m.scanning) TextButton(onClick = m.onStopScan) { Text(str.searchingStop) }
+                        else TextButton(onClick = m.onScan, enabled = m.bluetoothReady) { Text(str.search) }
                     }
                     if (m.scanned.isEmpty()) {
                         Text(
-                            if (m.scanning) "Drücken Sie am Messgerät die Bluetooth- oder Starttaste." else "Tippen Sie auf „Suchen“, um ein Gerät hinzuzufügen.",
+                            if (m.scanning) str.pressDeviceButton else str.tapSearch,
                             Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                         )
                     } else {
@@ -225,10 +239,10 @@ fun DevicesScreen(m: DevicesModel, onBack: () -> Unit, modifier: Modifier = Modi
                                     if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = c.surfaceContainerHigh)
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(d.displayName, style = MaterialTheme.typography.bodyLarge)
-                                            Text("${d.kind.germanName} · Signal ${d.signalLabel}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                                            Text(d.displayName(str.language), style = MaterialTheme.typography.bodyLarge)
+                                            Text(str.signal(d.kind.displayName(str.language), d.signal), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                                         }
-                                        Button(onClick = { m.onPair(d) }) { Text("Koppeln") }
+                                        Button(onClick = { m.onPair(d) }) { Text(str.pair) }
                                     }
                                 }
                             }
@@ -240,7 +254,7 @@ fun DevicesScreen(m: DevicesModel, onBack: () -> Unit, modifier: Modifier = Modi
                 Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(CareIcons.Mic, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
-                        Text("Gerät nicht dabei? Sprechen Sie den Wert einfach im Diktat. Er wird als „Gesprochen“ markiert.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        Text(str.noDeviceHint, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                     }
                 }
             }
@@ -251,34 +265,36 @@ fun DevicesScreen(m: DevicesModel, onBack: () -> Unit, modifier: Modifier = Modi
 @Composable
 private fun PairedCard(status: DeviceStatus, onForget: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
+    val str = LocalStrings.current
+    val name = status.device.displayName(str.language)
     val connected = status.state == ConnectionState.CONNECTED
     Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainerLowest, border = if (connected) BorderStroke(2.dp, c.primary) else BorderStroke(1.dp, c.surfaceContainerHigh)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(CareIcons.Bluetooth, null, tint = if (connected) c.secondary else c.onSurfaceVariant)
                 Column(Modifier.weight(1f)) {
-                    Text(status.device.name, style = MaterialTheme.typography.titleMedium)
+                    Text(name, style = MaterialTheme.typography.titleMedium)
                     Text(
                         status.error ?: when (status.state) {
-                            ConnectionState.CONNECTED -> "Verbunden · wartet auf Messung"
-                            ConnectionState.CONNECTING -> "Wartet auf das Gerät … bitte messen"
-                            ConnectionState.DISCONNECTED -> "Nicht verbunden"
-                            ConnectionState.FAILED -> "Verbindung fehlgeschlagen"
+                            ConnectionState.CONNECTED -> str.connected
+                            ConnectionState.CONNECTING -> str.connecting
+                            ConnectionState.DISCONNECTED -> str.disconnected
+                            ConnectionState.FAILED -> str.connectionFailed
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (connected) CareTheme.extra.success else c.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { onForget(status.device.address) }) { Icon(CareIcons.Trash, contentDescription = "${status.device.name} entfernen") }
+                IconButton(onClick = { onForget(status.device.address) }) { Icon(CareIcons.Trash, contentDescription = str.removeCd(name)) }
             }
             status.lastReading?.let { r ->
                 Surface(shape = RoundedCornerShape(12.dp), color = c.surfaceContainerLow) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Letzte Messung", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-                            Text(r.vitals.joinToString(" · ") { "${it.type.germanLabel} ${it.mainText()} ${it.unit}" }, style = MaterialTheme.typography.titleMedium)
+                            Text(str.lastReading, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                            Text(r.vitals.joinToString(" · ") { "${it.type.label(str.language)} ${it.mainText(str.language)} ${it.unit}" }, style = MaterialTheme.typography.titleMedium)
                         }
-                        Tag("Im Bericht", CareTheme.extra.successContainer, CareTheme.extra.onSuccessContainer)
+                        Tag(str.inReport, CareTheme.extra.successContainer, CareTheme.extra.onSuccessContainer)
                     }
                 }
             }

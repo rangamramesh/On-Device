@@ -47,7 +47,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ramesh.care.app.ReviewState
 import com.ramesh.care.app.Visit
+import com.ramesh.care.app.i18n.LocalStrings
 import com.ramesh.care.app.ui.theme.CareIcons
+import com.ramesh.care.core.i18n.Language
 import com.ramesh.care.core.pipeline.DictationState
 import com.ramesh.care.core.report.GermanNumbers
 import com.ramesh.care.core.report.IssueSeverity
@@ -72,12 +74,13 @@ class ReviewActions(
 @Composable
 fun ReviewScreen(visit: Visit, state: ReviewState, dictation: DictationState, actions: ReviewActions, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
+    val str = LocalStrings.current
     var editing by remember { mutableStateOf<Int?>(null) }
     var adding by remember { mutableStateOf(false) }
     var correcting by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
-        ScreenHeader("Besuchsbericht", "${visit.patient} · heute ${visit.time}", onBack = actions.onBack)
+        ScreenHeader(str.visitReport, str.reportSubtitle(visit.patient(str), visit.time), onBack = actions.onBack)
 
         if (state.processing) {
             Processing(dictation, Modifier.weight(1f))
@@ -86,34 +89,34 @@ fun ReviewScreen(visit: Visit, state: ReviewState, dictation: DictationState, ac
                 item { StatusBanner(state) }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionTitle("Vitalwerte", CareIcons.Activity)
+                        SectionTitle(str.vitals, CareIcons.Activity)
                         state.report.vitals.forEachIndexed { i, v ->
                             VitalCard(v, state, i, onEdit = { editing = i }, actions)
                         }
                         OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-                            Icon(CareIcons.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Wert hinzufügen")
+                            Icon(CareIcons.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(str.addValue)
                         }
                     }
                 }
                 if (state.report.careTasks.isNotEmpty()) item {
-                    ListSection("Leistungen", CareIcons.Clipboard, state.report.careTasks.map { it.category.germanLabel to it.description }, c.primaryContainer, c.onPrimaryContainer)
+                    ListSection(str.careGiven, CareIcons.Clipboard, state.report.careTasks.map { it.category.label(str.language) to it.description }, c.primaryContainer, c.onPrimaryContainer)
                 }
                 if (state.report.observations.isNotEmpty()) item {
-                    ListSection("Beobachtungen", CareIcons.Eye, state.report.observations.map { it.category.germanLabel to it.text }, c.surfaceContainerHigh, c.onSurfaceVariant)
+                    ListSection(str.observations, CareIcons.Eye, state.report.observations.map { it.category.label(str.language) to it.text }, c.surfaceContainerHigh, c.onSurfaceVariant)
                 }
                 if (state.report.patientStatements.isNotEmpty()) item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionTitle("Aussagen", CareIcons.Message)
+                        SectionTitle(str.patientSaid, CareIcons.Message)
                         state.report.patientStatements.forEach {
                             Surface(shape = RoundedCornerShape(16.dp), color = c.secondaryContainer, contentColor = c.onSecondaryContainer) {
-                                Text("„$it“", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
+                                Text(if (str.language == Language.DE) "„$it“" else "“$it”", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                     }
                 }
                 if (state.report.followUps.isNotEmpty()) item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionTitle("Nächste Schritte", CareIcons.Arrow)
+                        SectionTitle(str.nextSteps, CareIcons.Arrow)
                         state.report.followUps.forEachIndexed { i, f ->
                             Surface(onClick = { actions.onToggleFollowUp(i) }, shape = RoundedCornerShape(16.dp), color = c.surfaceContainerLowest) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,7 +128,7 @@ fun ReviewScreen(visit: Visit, state: ReviewState, dictation: DictationState, ac
                     }
                 }
                 state.transcript?.let { t ->
-                    item { TranscriptCard(t.text, "${modelName(t.modelId)} · ${t.audioSeconds.toInt()} s · auf dem Gerät", state, onCorrect = { correcting = true }) }
+                    item { TranscriptCard(t.text, str.transcriptMeta(modelName(t.modelId), t.audioSeconds.toInt()), state, onCorrect = { correcting = true }) }
                 }
             }
         }
@@ -135,10 +138,10 @@ fun ReviewScreen(visit: Visit, state: ReviewState, dictation: DictationState, ac
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             OutlinedButton(onClick = actions.onAddToDictation, modifier = Modifier.weight(1f).height(56.dp)) {
-                Icon(CareIcons.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Neu diktieren")
+                Icon(CareIcons.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(str.dictateAgain)
             }
             Button(onClick = actions.onSave, enabled = !state.processing, modifier = Modifier.weight(1.4f).height(56.dp)) {
-                Icon(CareIcons.Check, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Bericht speichern")
+                Icon(CareIcons.Check, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(str.saveReport)
             }
         }
     }
@@ -158,28 +161,30 @@ fun ReviewScreen(visit: Visit, state: ReviewState, dictation: DictationState, ac
 
 @Composable
 private fun Processing(dictation: DictationState, modifier: Modifier) {
+    val str = LocalStrings.current
     Column(modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         CircularProgressIndicator()
         Spacer(Modifier.height(20.dp))
         val text = when (dictation) {
-            is DictationState.Transcribing -> "Diktat wird erkannt … ${(dictation.progress * 100).toInt()} %"
-            is DictationState.Extracting -> "Bericht wird erstellt …"
-            else -> "Modelle werden geladen …"
+            is DictationState.Transcribing -> str.recognising((dictation.progress * 100).toInt())
+            is DictationState.Extracting -> str.writingReport
+            else -> str.loadingModels
         }
         Text(text, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        Text("Alles läuft auf diesem Gerät.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(str.allOnPhone, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun StatusBanner(state: ReviewState) {
     val c = MaterialTheme.colorScheme
+    val str = LocalStrings.current
     val (container, content, title, body) = when {
-        state.error != null -> Banner(c.errorContainer, c.onErrorContainer, "Bericht unvollständig", state.error)
-        state.hasErrors -> Banner(c.errorContainer, c.onErrorContainer, "Wert korrigieren", "Mindestens ein Wert ist nicht möglich. Bitte korrigieren, dann speichern.")
-        state.openWarnings > 0 -> Banner(c.tertiaryContainer, c.onTertiaryContainer, if (state.openWarnings == 1) "1 Wert bitte prüfen" else "${state.openWarnings} Werte bitte prüfen", "Entwurf aus Ihrem Diktat. Erst nach Ihrer Prüfung wird gespeichert.")
-        else -> Banner(c.primaryContainer, c.onPrimaryContainer, "Entwurf bereit", "Bitte kurz durchsehen und speichern.")
+        state.error != null -> Banner(c.errorContainer, c.onErrorContainer, str.reportIncomplete, state.error.invoke(str))
+        state.hasErrors -> Banner(c.errorContainer, c.onErrorContainer, str.fixValue, str.fixValueBody)
+        state.openWarnings > 0 -> Banner(c.tertiaryContainer, c.onTertiaryContainer, str.checkValues(state.openWarnings), str.draftBody)
+        else -> Banner(c.primaryContainer, c.onPrimaryContainer, str.draftReady, str.draftReadyBody)
     }
     Surface(shape = RoundedCornerShape(16.dp), color = container, contentColor = content) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -194,6 +199,8 @@ private data class Banner(val container: androidx.compose.ui.graphics.Color, val
 @Composable
 private fun VitalCard(v: VitalSign, state: ReviewState, index: Int, onEdit: () -> Unit, actions: ReviewActions) {
     val c = MaterialTheme.colorScheme
+    val str = LocalStrings.current
+    val lang = str.language
     val issues = state.issuesFor("vitals[$index]")
     val error = issues.any { it.severity == IssueSeverity.ERROR }
     val warning = issues.isNotEmpty() && !error
@@ -206,21 +213,21 @@ private fun VitalCard(v: VitalSign, state: ReviewState, index: Int, onEdit: () -
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(v.type.germanLabel, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                    Text(v.type.label(lang), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(v.mainText(), style = MaterialTheme.typography.headlineMedium)
+                        Text(v.mainText(lang), style = MaterialTheme.typography.headlineMedium)
                         Text(v.unit, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                     }
                 }
                 SourceTag(v.source)
                 FilledTonalIconButton(onClick = onEdit, colors = if (issues.isEmpty()) IconButtonDefaults.filledTonalIconButtonColors() else IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (error) c.errorContainer else c.tertiaryContainer)) {
-                    Icon(CareIcons.Pencil, contentDescription = "${v.type.germanLabel} bearbeiten", Modifier.size(20.dp))
+                    Icon(CareIcons.Pencil, contentDescription = str.editCd(v.type.label(lang)), Modifier.size(20.dp))
                 }
             }
             issues.forEach { issue ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(CareIcons.Warning, null, Modifier.size(16.dp).padding(top = 2.dp), tint = accent)
-                    Text(issue.message, style = MaterialTheme.typography.bodySmall, color = accent)
+                    Text(issue.text(lang), style = MaterialTheme.typography.bodySmall, color = accent)
                 }
             }
             if (warning) {
@@ -228,10 +235,10 @@ private fun VitalCard(v: VitalSign, state: ReviewState, index: Int, onEdit: () -
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (suggestion != null) {
                         Button(onClick = { actions.onApplySuggestion(index) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = c.tertiary)) {
-                            Text("${suggestion.mainText()} übernehmen")
+                            Text(str.useValue(suggestion.mainText(lang)))
                         }
                     }
-                    OutlinedButton(onClick = { actions.onConfirmVital(index) }, modifier = Modifier.weight(1f)) { Text("${v.mainText()} behalten") }
+                    OutlinedButton(onClick = { actions.onConfirmVital(index) }, modifier = Modifier.weight(1f)) { Text(str.keepValue(v.mainText(lang))) }
                 }
             }
         }
@@ -241,10 +248,11 @@ private fun VitalCard(v: VitalSign, state: ReviewState, index: Int, onEdit: () -
 @Composable
 private fun SourceTag(source: ValueSource) {
     val c = MaterialTheme.colorScheme
+    val str = LocalStrings.current
     when (source) {
-        ValueSource.DEVICE -> Tag("Gerät", c.secondaryContainer, c.onSecondaryContainer, CareIcons.Bluetooth)
-        ValueSource.SPOKEN -> Tag("Gesprochen", c.surfaceContainerHigh, c.onSurfaceVariant, CareIcons.Mic)
-        ValueSource.MANUAL -> Tag("Geprüft", c.surfaceContainerHigh, c.onSurfaceVariant, CareIcons.Check)
+        ValueSource.DEVICE -> Tag(str.sourceDevice, c.secondaryContainer, c.onSecondaryContainer, CareIcons.Bluetooth)
+        ValueSource.SPOKEN -> Tag(str.sourceSpoken, c.surfaceContainerHigh, c.onSurfaceVariant, CareIcons.Mic)
+        ValueSource.MANUAL -> Tag(str.sourceChecked, c.surfaceContainerHigh, c.onSurfaceVariant, CareIcons.Check)
     }
     Spacer(Modifier.width(8.dp))
 }
@@ -271,6 +279,7 @@ private fun ListSection(title: String, icon: androidx.compose.ui.graphics.vector
 @Composable
 private fun TranscriptCard(text: String, meta: String, state: ReviewState, onCorrect: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val str = LocalStrings.current
     // Highlight numbers the nurse should compare with flagged values
     val flagged = state.issues.isNotEmpty()
     val numbers = if (flagged) GermanNumbers.extractWithPositions(text).map { it.first } else emptyList()
@@ -286,37 +295,38 @@ private fun TranscriptCard(text: String, meta: String, state: ReviewState, onCor
     Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ihr Diktat", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(str.yourDictation, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
             Text(annotated, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-            TextButton(onClick = onCorrect, contentPadding = PaddingValues(0.dp)) { Text("Text korrigieren und neu auswerten") }
+            TextButton(onClick = onCorrect, contentPadding = PaddingValues(0.dp)) { Text(str.correctText) }
         }
     }
 }
 
 @Composable
 private fun VitalDialog(type: VitalType, current: VitalSign?, onDismiss: () -> Unit, onDone: (Double, Double?) -> Unit, onDelete: (() -> Unit)?) {
+    val str = LocalStrings.current
     val bp = type == VitalType.BLOOD_PRESSURE
-    var a by remember { mutableStateOf(current?.value?.let(::formatNumber).orEmpty()) }
-    var b by remember { mutableStateOf(current?.secondaryValue?.let(::formatNumber).orEmpty()) }
+    var a by remember { mutableStateOf(current?.value?.let { formatNumber(it, str.language) }.orEmpty()) }
+    var b by remember { mutableStateOf(current?.secondaryValue?.let { formatNumber(it, str.language) }.orEmpty()) }
     val av = parseDecimal(a)
     val bv = parseDecimal(b)
     val valid = av != null && (!bp || bv != null)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(type.germanLabel) },
+        title = { Text(type.label(str.language)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(a, { a = it }, label = { Text(if (bp) "Systolisch" else "Wert (${type.defaultUnit})") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (bp) OutlinedTextField(b, { b = it }, label = { Text("Diastolisch") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(a, { a = it }, label = { Text(if (bp) str.systolic else str.valueWithUnit(type.defaultUnit)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                if (bp) OutlinedTextField(b, { b = it }, label = { Text(str.diastolic) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(av!!, if (bp) bv else null) }, enabled = valid) { Text("Übernehmen") } },
+        confirmButton = { TextButton(onClick = { onDone(av!!, if (bp) bv else null) }, enabled = valid) { Text(str.apply) } },
         dismissButton = {
             Row {
-                if (onDelete != null) TextButton(onClick = onDelete) { Text("Entfernen") }
-                TextButton(onClick = onDismiss) { Text("Abbrechen") }
+                if (onDelete != null) TextButton(onClick = onDelete) { Text(str.remove) }
+                TextButton(onClick = onDismiss) { Text(str.cancel) }
             }
         },
     )
@@ -324,15 +334,16 @@ private fun VitalDialog(type: VitalType, current: VitalSign?, onDismiss: () -> U
 
 @Composable
 private fun AddVitalDialog(onDismiss: () -> Unit, onDone: (VitalSign) -> Unit) {
+    val str = LocalStrings.current
     var type by remember { mutableStateOf<VitalType?>(null) }
     val chosen = type
     if (chosen == null) {
         AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Wert hinzufügen") },
-            text = { Column { VitalType.entries.forEach { t -> DropdownMenuItem(text = { Text(t.germanLabel) }, onClick = { type = t }) } } },
+            title = { Text(str.addValue) },
+            text = { Column { VitalType.entries.forEach { t -> DropdownMenuItem(text = { Text(t.label(str.language)) }, onClick = { type = t }) } } },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(str.cancel) } },
         )
     } else {
         VitalDialog(chosen, null, onDismiss, onDone = { a, b -> onDone(VitalSign(chosen, a, b, source = ValueSource.MANUAL)) }, onDelete = null)
@@ -341,13 +352,14 @@ private fun AddVitalDialog(onDismiss: () -> Unit, onDone: (VitalSign) -> Unit) {
 
 @Composable
 private fun CorrectTranscriptDialog(text: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val str = LocalStrings.current
     var value by remember { mutableStateOf(text) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Diktat korrigieren") },
+        title = { Text(str.correctDictation) },
         text = { OutlinedTextField(value, { value = it }, minLines = 5, modifier = Modifier.fillMaxWidth()) },
-        confirmButton = { TextButton(onClick = { onDone(value) }, enabled = value.isNotBlank()) { Text("Neu auswerten") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { TextButton(onClick = { onDone(value) }, enabled = value.isNotBlank()) { Text(str.readAgain) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str.cancel) } },
     )
 }
 

@@ -20,6 +20,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ramesh.care.android.ble.BlePermissions
+import com.ramesh.care.app.i18n.LocalStrings
+import com.ramesh.care.app.i18n.stringsFor
 import com.ramesh.care.app.ui.DevicesModel
 import com.ramesh.care.app.ui.DevicesScreen
 import com.ramesh.care.app.ui.RecordingScreen
@@ -48,7 +52,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { CareTheme { CareApp(vm) } }
+        setContent {
+            val language by vm.language.collectAsStateWithLifecycle()
+            CareTheme {
+                CompositionLocalProvider(LocalStrings provides stringsFor(language)) { CareApp(vm) }
+            }
+        }
     }
 
     override fun onResume() {
@@ -65,7 +74,9 @@ fun CareApp(vm: CareViewModel) {
     val snackbar = remember { SnackbarHostState() }
     var bleCheck by remember { mutableIntStateOf(0) } // bumps after permission/enable results to re-read state
 
-    LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val strings = LocalStrings.current
+    val currentStrings by rememberUpdatedState(strings)
+    LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it(currentStrings)) } }
 
     var pendingVisit by remember { mutableStateOf<String?>(null) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -91,7 +102,7 @@ fun CareApp(vm: CareViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             when (val s = screen) {
-                Screen.Today -> TodayScreen(visits, onDictate = { dictate(it.id) }, onSettings = { vm.open(Screen.Settings) })
+                Screen.Today -> TodayScreen(visits, onDictate = { dictate(it.id) }, onSettings = { vm.open(Screen.Settings) }, onLanguage = vm::setLanguage)
 
                 is Screen.Recording -> {
                     val visit = vm.visit(s.visitId) ?: return@Box
@@ -143,6 +154,7 @@ fun CareApp(vm: CareViewModel) {
                             onDelete = vm::deleteSpeech,
                             onRefresh = vm::refreshModels,
                             onDevices = { vm.open(Screen.Devices) },
+                            onLanguage = vm::setLanguage,
                         ),
                         onBack = vm::back,
                     )

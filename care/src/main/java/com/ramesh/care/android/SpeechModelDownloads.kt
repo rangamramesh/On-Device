@@ -61,7 +61,7 @@ object SpeechModelDownloads {
                 WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> SpeechDownloadState.Queued
                 WorkInfo.State.RUNNING -> SpeechDownloadState.Running(info.progress.getLong(KEY_DONE, 0), info.progress.getLong(KEY_TOTAL, 0))
                 WorkInfo.State.SUCCEEDED -> SpeechDownloadState.Done
-                WorkInfo.State.FAILED -> SpeechDownloadState.Failed(info.outputData.getString(KEY_ERROR) ?: "Download fehlgeschlagen")
+                WorkInfo.State.FAILED -> SpeechDownloadState.Failed(info.outputData.getString(KEY_ERROR) ?: "Download failed")
                 WorkInfo.State.CANCELLED -> SpeechDownloadState.NotStarted
             }
         }
@@ -76,9 +76,9 @@ object SpeechModelDownloads {
 class SpeechModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val id = SpeechModelDownloads.modelId(inputData) ?: return Result.failure(SpeechModelDownloads.errorData("Kein Modell angegeben"))
+        val id = SpeechModelDownloads.modelId(inputData) ?: return Result.failure(SpeechModelDownloads.errorData("No model given"))
         val spec = CareModels.speechCatalog(applicationContext).byId(id)
-            ?: return Result.failure(SpeechModelDownloads.errorData("Unbekanntes Sprachmodell '$id'"))
+            ?: return Result.failure(SpeechModelDownloads.errorData("Unknown speech model '$id'"))
         return try {
             var lastReported = -1L
             SpeechModelStore(applicationContext).download(spec) { p ->
@@ -91,7 +91,7 @@ class SpeechModelDownloadWorker(context: Context, params: WorkerParameters) : Co
             Result.success()
         } catch (e: DownloadException) {
             if (e.retryable && runAttemptCount < MAX_RETRIES) Result.retry()
-            else Result.failure(SpeechModelDownloads.errorData(e.message ?: "Download fehlgeschlagen"))
+            else Result.failure(SpeechModelDownloads.errorData(e.message ?: "Download failed"))
         }
     }
 

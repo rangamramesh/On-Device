@@ -63,7 +63,7 @@ class SherpaSpeechEngine(
 
         val missing = model.spec.files.values.map { File(model.directory, it) }.filterNot { it.isFile }
         if (missing.isNotEmpty()) {
-            _state.value = SpeechEngineState.Error("Modelldateien fehlen: ${missing.joinToString { it.name }}. Bitte Modell erneut laden.")
+            _state.value = SpeechEngineState.Error("Model files missing: ${missing.joinToString { it.name }}")
             return
         }
 
@@ -82,14 +82,14 @@ class SherpaSpeechEngine(
         } catch (e: Exception) {
             Log.e(TAG, "Could not load ${model.spec.id}", e)
             releaseNative()
-            _state.value = SpeechEngineState.Error("Spracherkennung konnte nicht geladen werden: ${e.message}")
+            _state.value = SpeechEngineState.Error("Could not load the speech model: ${e.message}")
         } catch (e: LinkageError) {
             Log.e(TAG, "Native library missing", e)
             releaseNative()
-            _state.value = SpeechEngineState.Error("Spracherkennung wird auf diesem Gerät nicht unterstützt (native Bibliothek fehlt).")
+            _state.value = SpeechEngineState.Error("Speech recognition is not supported on this phone (native library missing)")
         } catch (e: OutOfMemoryError) {
             releaseNative()
-            _state.value = SpeechEngineState.Error("Zu wenig Arbeitsspeicher für dieses Sprachmodell.")
+            _state.value = SpeechEngineState.Error("Not enough memory for this speech model")
         }
     }
 

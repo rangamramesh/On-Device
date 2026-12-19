@@ -15,6 +15,9 @@ import com.ramesh.care.android.ble.BleScanner
 import com.ramesh.care.android.ble.BleVitalsMonitor
 import com.ramesh.care.android.ble.DeviceReading
 import com.ramesh.care.android.ble.ScannedDevice
+import com.ramesh.care.app.i18n.Localized
+import com.ramesh.care.app.i18n.stringsFor
+import com.ramesh.care.core.i18n.Language
 import com.ramesh.care.core.ble.VitalsMerger
 import com.ramesh.care.core.pipeline.DictationState
 import com.ramesh.care.core.pipeline.VisitDictationPipeline
@@ -68,7 +71,7 @@ data class ReviewState(
     val transcript: Transcript? = null,
     val report: VisitReport = VisitReport(),
     val issues: List<com.ramesh.care.core.report.ValidationIssue> = emptyList(),
-    val error: String? = null,
+    val error: Localized? = null,
     val followUpsDone: Set<Int> = emptySet(),
 ) {
     val hasErrors: Boolean get() = issues.any { it.severity == com.ramesh.care.core.report.IssueSeverity.ERROR }
@@ -95,8 +98,25 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
     private val _screen = MutableStateFlow<Screen>(Screen.Today)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<Localized>(extraBufferCapacity = 4)
+
+    /** Snackbar messages, worded when shown so they follow the language. */
+    val messages: SharedFlow<Localized> = _messages.asSharedFlow()
+
+    // ---- Language ---------------------------------------------------------------------------
+
+    private val settings = app.getSharedPreferences("care_settings", android.content.Context.MODE_PRIVATE)
+    private val _language = MutableStateFlow(Language.fromCode(settings.getString(KEY_LANGUAGE, null)))
+
+    /** App and dictation language. English unless the nurse switched to German. */
+    val language: StateFlow<Language> = _language.asStateFlow()
+
+    fun setLanguage(language: Language) {
+        if (language == _language.value) return
+        _language.value = language
+        settings.edit().putString(KEY_LANGUAGE, language.code).apply()
+        _speechChoice.value = CareModels.chooseSpeechModel(context, language.code)
+    }
 
     fun open(screen: Screen) {
         _screen.value = screen
@@ -119,7 +139,7 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
     private val speechStore = SpeechModelStore(app)
     val speechModels: List<SpeechModelSpec> = CareModels.speechCatalog(app).models
 
-    private val _speechChoice = MutableStateFlow(CareModels.chooseSpeechModel(app))
+    private val _speechChoice = MutableStateFlow(CareModels.chooseSpeechModel(app, _language.value.code))
     val speechChoice: StateFlow<SpeechModelChoice> = _speechChoice.asStateFlow()
 
     private val _installedSpeech = MutableStateFlow(installedSpeechIds())
@@ -151,7 +171,7 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshModels() {
         _installedSpeech.value = installedSpeechIds()
-        _speechChoice.value = CareModels.chooseSpeechModel(context)
+        _speechChoice.value = CareModels.chooseSpeechModel(context, _language.value.code)
         _reportModel.value = findReportModel()
     }
 
@@ -188,7 +208,7 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
     val recorder = AudioRecorder(app)
 
     private val generator = StructuredGenerator { request ->
-        check(llm.state.value == EngineState.Ready) { "Kein Berichtsmodell geladen. Bitte den Bericht von Hand ausfüllen." }
+        if (llm.state.value != EngineState.Ready) throw IllegalStateException(NO_REPORT_MODEL)
         llm.generateStructured(request.prompt, request.jsonSchema, request.maxOutputTokens)
     }
     private val pipeline = VisitDictationPipeline(speech, VisitReportExtractor(generator))
@@ -214,9 +234,9 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
             val audio = try {
                 recorder.record()
             } catch (e: SecurityException) {
-                _messages.tryEmit("Mikrofon-Berechtigung fehlt"); _screen.value = Screen.Today; return@launch
+                _messages.tryEmit { it.micPermissionMissing }; _screen.value = Screen.Today; return@launch
             } catch (e: IllegalStateException) {
-                _messages.tryEmit(e.message ?: "Mikrofon nicht verfügbar"); _screen.value = Screen.Today; return@launch
+                _messages.tryEmit { it.micUnavailable }; _screen.value = Screen.Today; return@launch
             }
             process(visitId, audio)
         }
@@ -242,12 +262,12 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
         _review.value = _review.value ?: ReviewState(visitId = visitId)
         modelsJob?.join()
         if (speech.state.value !is com.ramesh.care.core.speech.SpeechEngineState.Ready) {
-            val reason = (speech.state.value as? com.ramesh.care.core.speech.SpeechEngineState.Error)?.message
-                ?: "Kein Sprachmodell installiert. Bitte unter „Modelle & Datenschutz“ laden."
-            _review.value = ReviewState(visitId, processing = false, error = reason, report = withDeviceValues(VisitReport()))
+            val detail = (speech.state.value as? com.ramesh.care.core.speech.SpeechEngineState.Error)?.message
+            val error: Localized = if (detail != null) { s -> s.speechModelProblem(detail) } else { s -> s.noSpeechModel }
+            _review.value = ReviewState(visitId, processing = false, error = error, report = withDeviceValues(VisitReport()))
             return
         }
-        when (val result = pipeline.process(audio)) {
+        when (val result = pipeline.process(audio, _language.value)) {
             is DictationState.Done -> {
                 SpeechSpeedStore(context).record(result.transcript)
                 val extraction = result.extraction
@@ -255,10 +275,10 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
                     is ExtractionResult.Success -> extraction.validated.report
                     is ExtractionResult.Failure -> VisitReport()
                 }
-                val error = (extraction as? ExtractionResult.Failure)?.message
+                val error = (extraction as? ExtractionResult.Failure)?.let(::failureText)
                 setReview(ReviewState(visitId, processing = false, transcript = result.transcript, error = error), withDeviceValues(report))
             }
-            is DictationState.Failed -> _review.value = ReviewState(visitId, processing = false, error = result.message, report = withDeviceValues(VisitReport()))
+            is DictationState.Failed -> _review.value = ReviewState(visitId, processing = false, error = { s -> result.text(s.language) }, report = withDeviceValues(VisitReport()))
             else -> Unit
         }
     }
@@ -305,11 +325,11 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
         _review.value = r.copy(processing = true)
         viewModelScope.launch {
             val corrected = t.copy(text = text.trim())
-            when (val result = pipeline.reextract(corrected)) {
+            when (val result = pipeline.reextract(corrected, _language.value)) {
                 is DictationState.Done -> {
                     val extraction = result.extraction
                     val report = (extraction as? ExtractionResult.Success)?.validated?.report ?: r.report
-                    setReview(r.copy(processing = false, transcript = corrected, error = (extraction as? ExtractionResult.Failure)?.message), withDeviceValues(report))
+                    setReview(r.copy(processing = false, transcript = corrected, error = (extraction as? ExtractionResult.Failure)?.let(::failureText)), withDeviceValues(report))
                 }
                 else -> _review.value = r.copy(processing = false)
             }
@@ -324,11 +344,12 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
         val r = _review.value ?: return
         if (r.processing) return
         if (r.hasErrors) {
-            _messages.tryEmit("Bitte zuerst die rot markierten Werte korrigieren.")
+            _messages.tryEmit { it.fixRedFirst }
             return
         }
         _visits.update { list -> list.map { if (it.id == r.visitId) it.copy(status = VisitStatus.DOCUMENTED, report = r.report) else it } }
-        _messages.tryEmit("Bericht für ${visit(r.visitId)?.patient ?: "den Besuch"} gespeichert")
+        val saved = visit(r.visitId)
+        _messages.tryEmit { s -> s.reportSavedFor(saved?.patient(s) ?: "") }
         _review.value = null
         activeVisitId = null
         ble.stop()
@@ -372,7 +393,7 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
                     _scanned.update { list -> (list.filterNot { it.address == d.address } + d).sortedByDescending { it.rssi } }
                 }
             } catch (e: IllegalStateException) {
-                _messages.tryEmit(e.message ?: "Bluetooth-Suche fehlgeschlagen")
+                _messages.tryEmit { it.bluetoothSearchFailed }
             } finally {
                 _scanning.value = false
             }
@@ -391,16 +412,25 @@ class CareViewModel(app: Application) : AndroidViewModel(app) {
             ble.pair(device)
             _scanned.update { list -> list.filterNot { it.address == device.address } }
         } catch (e: IllegalStateException) {
-            _messages.tryEmit(e.message ?: "Koppeln fehlgeschlagen")
+            _messages.tryEmit { it.pairingFailed }
         }
     }
 
     fun forget(address: String) = ble.forget(address)
+
+    /** A failed extraction in words; "no report model" gets its own, clearer text. */
+    private fun failureText(f: ExtractionResult.Failure): Localized =
+        if (f.detail == NO_REPORT_MODEL) { s -> s.noReportModelLoaded } else { s -> f.text(s.language) }
 
     override fun onCleared() {
         ble.stop()
         speech.close()
         llm.close()
         Log.d("CareViewModel", "cleared")
+    }
+
+    private companion object {
+        const val KEY_LANGUAGE = "language"
+        const val NO_REPORT_MODEL = "no-report-model"
     }
 }

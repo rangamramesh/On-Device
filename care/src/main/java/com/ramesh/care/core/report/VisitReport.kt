@@ -1,5 +1,7 @@
 package com.ramesh.care.core.report
 
+import com.ramesh.care.core.i18n.Language
+
 /** Where a value came from. Shown next to every value so nurses know what to double-check. */
 enum class ValueSource {
     /** Extracted from the nurse's dictation by the language model. */
@@ -18,15 +20,17 @@ enum class ValueSource {
  * @property jsonName Name used in the model's JSON output.
  * @property defaultUnit Unit stored when the dictation names none.
  */
-enum class VitalType(val jsonName: String, val defaultUnit: String, val germanLabel: String) {
-    BLOOD_PRESSURE("blood_pressure", "mmHg", "Blutdruck"),
-    PULSE("pulse", "/min", "Puls"),
-    TEMPERATURE("temperature", "°C", "Temperatur"),
-    OXYGEN_SATURATION("oxygen_saturation", "%", "Sauerstoffsättigung"),
-    BLOOD_GLUCOSE("blood_glucose", "mg/dl", "Blutzucker"),
-    RESPIRATORY_RATE("respiratory_rate", "/min", "Atemfrequenz"),
-    WEIGHT("weight", "kg", "Gewicht"),
-    PAIN_SCORE("pain_score", "NRS", "Schmerzskala");
+enum class VitalType(val jsonName: String, val defaultUnit: String, val germanLabel: String, val englishLabel: String) {
+    BLOOD_PRESSURE("blood_pressure", "mmHg", "Blutdruck", "Blood pressure"),
+    PULSE("pulse", "/min", "Puls", "Pulse"),
+    TEMPERATURE("temperature", "°C", "Temperatur", "Temperature"),
+    OXYGEN_SATURATION("oxygen_saturation", "%", "Sauerstoffsättigung", "Oxygen saturation"),
+    BLOOD_GLUCOSE("blood_glucose", "mg/dl", "Blutzucker", "Blood sugar"),
+    RESPIRATORY_RATE("respiratory_rate", "/min", "Atemfrequenz", "Respiratory rate"),
+    WEIGHT("weight", "kg", "Gewicht", "Weight"),
+    PAIN_SCORE("pain_score", "NRS", "Schmerzskala", "Pain score");
+
+    fun label(language: Language): String = if (language == Language.DE) germanLabel else englishLabel
 
     companion object {
         fun fromJson(name: String?): VitalType? = entries.firstOrNull { it.jsonName == name?.trim()?.lowercase() }
@@ -34,16 +38,18 @@ enum class VitalType(val jsonName: String, val defaultUnit: String, val germanLa
 }
 
 /** Kinds of care given during a visit (roughly the SGB V / SGB XI service groups). */
-enum class CareTaskCategory(val jsonName: String, val germanLabel: String) {
-    MEDICATION("medication", "Medikamentengabe"),
-    INJECTION("injection", "Injektion"),
-    WOUND_CARE("wound_care", "Wundversorgung"),
-    PERSONAL_HYGIENE("personal_hygiene", "Körperpflege"),
-    MOBILITY("mobility", "Mobilisation"),
-    NUTRITION("nutrition", "Ernährung"),
-    COMPRESSION("compression", "Kompression"),
-    CATHETER_STOMA("catheter_stoma", "Katheter/Stoma"),
-    OTHER("other", "Sonstiges");
+enum class CareTaskCategory(val jsonName: String, val germanLabel: String, val englishLabel: String) {
+    MEDICATION("medication", "Medikamentengabe", "Medication"),
+    INJECTION("injection", "Injektion", "Injection"),
+    WOUND_CARE("wound_care", "Wundversorgung", "Wound care"),
+    PERSONAL_HYGIENE("personal_hygiene", "Körperpflege", "Personal hygiene"),
+    MOBILITY("mobility", "Mobilisation", "Mobility"),
+    NUTRITION("nutrition", "Ernährung", "Nutrition"),
+    COMPRESSION("compression", "Kompression", "Compression"),
+    CATHETER_STOMA("catheter_stoma", "Katheter/Stoma", "Catheter/stoma"),
+    OTHER("other", "Sonstiges", "Other");
+
+    fun label(language: Language): String = if (language == Language.DE) germanLabel else englishLabel
 
     companion object {
         fun fromJson(name: String?): CareTaskCategory = entries.firstOrNull { it.jsonName == name?.trim()?.lowercase() } ?: OTHER
@@ -51,16 +57,18 @@ enum class CareTaskCategory(val jsonName: String, val germanLabel: String) {
 }
 
 /** Kinds of observation about the patient. */
-enum class ObservationCategory(val jsonName: String, val germanLabel: String) {
-    GENERAL_CONDITION("general_condition", "Allgemeinzustand"),
-    SKIN("skin", "Haut"),
-    MENTAL_STATE("mental_state", "Psyche/Kognition"),
-    PAIN("pain", "Schmerz"),
-    NUTRITION_HYDRATION("nutrition_hydration", "Ernährung/Trinken"),
-    ELIMINATION("elimination", "Ausscheidung"),
-    SLEEP("sleep", "Schlaf"),
-    FALL_RISK("fall_risk", "Sturz"),
-    OTHER("other", "Sonstiges");
+enum class ObservationCategory(val jsonName: String, val germanLabel: String, val englishLabel: String) {
+    GENERAL_CONDITION("general_condition", "Allgemeinzustand", "General condition"),
+    SKIN("skin", "Haut", "Skin"),
+    MENTAL_STATE("mental_state", "Psyche/Kognition", "Mood/cognition"),
+    PAIN("pain", "Schmerz", "Pain"),
+    NUTRITION_HYDRATION("nutrition_hydration", "Ernährung/Trinken", "Eating/drinking"),
+    ELIMINATION("elimination", "Ausscheidung", "Elimination"),
+    SLEEP("sleep", "Schlaf", "Sleep"),
+    FALL_RISK("fall_risk", "Sturz", "Falls"),
+    OTHER("other", "Sonstiges", "Other");
+
+    fun label(language: Language): String = if (language == Language.DE) germanLabel else englishLabel
 
     companion object {
         fun fromJson(name: String?): ObservationCategory = entries.firstOrNull { it.jsonName == name?.trim()?.lowercase() } ?: OTHER
@@ -80,14 +88,11 @@ data class VitalSign(
     val unit: String = type.defaultUnit,
     val source: ValueSource = ValueSource.SPOKEN,
 ) {
-    /** Human-readable value, e.g. "140/90 mmHg" or "36,8 °C" (German decimal comma). */
-    fun display(): String {
-        val main = if (secondaryValue != null) "${fmt(value)}/${fmt(secondaryValue)}" else fmt(value)
+    /** Human-readable value, e.g. "140/90 mmHg", "36.8 °C" or in German "36,8 °C". */
+    fun display(language: Language = Language.DE): String {
+        val main = if (secondaryValue != null) "${formatValue(value, language)}/${formatValue(secondaryValue, language)}" else formatValue(value, language)
         return "$main $unit"
     }
-
-    private fun fmt(v: Double): String =
-        if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString().replace('.', ',')
 }
 
 data class CareTask(val category: CareTaskCategory, val description: String)
@@ -115,4 +120,10 @@ data class VisitReport(
             patientStatements.isEmpty() && followUps.isEmpty()
 
     fun vital(type: VitalType): VitalSign? = vitals.firstOrNull { it.type == type }
+}
+
+/** 140 → "140"; 36.8 → "36.8", or "36,8" in German. */
+fun formatValue(v: Double, language: Language): String {
+    val plain = if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
+    return if (language == Language.DE) plain.replace('.', ',') else plain
 }
