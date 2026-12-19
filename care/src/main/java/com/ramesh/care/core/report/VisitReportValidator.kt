@@ -115,32 +115,23 @@ class VisitReportValidator {
                 )
             }
         }
-        when (v.type) {
-            VitalType.BLOOD_PRESSURE -> {
-                val dia = v.secondaryValue
-                outOfRange(50.0..300.0)
-                if (dia == null) {
+        outOfRange(VitalRanges.of(v.type, v.unit))
+        if (v.type == VitalType.BLOOD_PRESSURE) {
+            val dia = v.secondaryValue
+            if (dia == null) {
+                issues += ValidationIssue(
+                    IssueSeverity.ERROR, IssueCode.MISSING_SECONDARY_VALUE, field,
+                    "Beim Blutdruck fehlt der diastolische Wert.",
+                )
+            } else {
+                outOfRange(VitalRanges.DIASTOLIC, dia)
+                if (v.value <= dia) {
                     issues += ValidationIssue(
-                        IssueSeverity.ERROR, IssueCode.MISSING_SECONDARY_VALUE, field,
-                        "Beim Blutdruck fehlt der diastolische Wert.",
+                        IssueSeverity.ERROR, IssueCode.SYSTOLIC_NOT_ABOVE_DIASTOLIC, field,
+                        "Systolischer Wert (${fmt(v.value)}) muss höher sein als der diastolische (${fmt(dia)}).",
                     )
-                } else {
-                    outOfRange(20.0..200.0, dia)
-                    if (v.value <= dia) {
-                        issues += ValidationIssue(
-                            IssueSeverity.ERROR, IssueCode.SYSTOLIC_NOT_ABOVE_DIASTOLIC, field,
-                            "Systolischer Wert (${fmt(v.value)}) muss höher sein als der diastolische (${fmt(dia)}).",
-                        )
-                    }
                 }
             }
-            VitalType.PULSE -> outOfRange(20.0..250.0)
-            VitalType.TEMPERATURE -> outOfRange(30.0..43.5)
-            VitalType.OXYGEN_SATURATION -> outOfRange(50.0..100.0)
-            VitalType.BLOOD_GLUCOSE -> if (v.unit == "mmol/l") outOfRange(1.0..40.0) else outOfRange(20.0..800.0)
-            VitalType.RESPIRATORY_RATE -> outOfRange(4.0..70.0)
-            VitalType.WEIGHT -> outOfRange(20.0..350.0)
-            VitalType.PAIN_SCORE -> outOfRange(0.0..10.0)
         }
     }
 

@@ -183,3 +183,24 @@ class VisitReportExtractorTest {
         assertFalse(called)
     }
 }
+
+class VitalSuggestionsTest {
+    private val t = "Frau Müller, Puls 78, Temperatur 37,2. Blutdruck 140 zu 90."
+
+    @Test fun `suggests the value that was said`() {
+        val s = VitalSuggestions.spokenAlternative(VitalSign(VitalType.TEMPERATURE, 37.8), t)!!
+        assertEquals(37.2, s.value, 1e-9)
+        assertEquals(ValueSource.MANUAL, s.source)
+    }
+
+    @Test fun `fixes only the wrong half of a blood pressure`() {
+        val s = VitalSuggestions.spokenAlternative(VitalSign(VitalType.BLOOD_PRESSURE, 140.0, 80.0), t)!!
+        assertEquals(140.0, s.value, 0.0)
+        assertEquals(90.0, s.secondaryValue!!, 0.0)
+    }
+
+    @Test fun `no suggestion when the value was said or nothing plausible is near`() {
+        assertNull(VitalSuggestions.spokenAlternative(VitalSign(VitalType.PULSE, 78.0), t))
+        assertNull(VitalSuggestions.spokenAlternative(VitalSign(VitalType.OXYGEN_SATURATION, 96.0), t))
+    }
+}

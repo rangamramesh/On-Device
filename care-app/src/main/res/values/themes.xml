@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Care" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/care_surface</item>
+    </style>
+    <color name="care_surface">#F5FBF9</color>
+    <color name="care_primary">#006A64</color>
+</resources>

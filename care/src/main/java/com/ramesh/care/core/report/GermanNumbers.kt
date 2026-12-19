@@ -27,7 +27,13 @@ object GermanNumbers {
     private val SPOKEN_COMMA = Regex("""(\d+)\s*komma\s*(\d+)""", RegexOption.IGNORE_CASE)
 
     /** Every number in [text], in order of appearance. */
-    fun extract(input: String): List<Double> {
+    fun extract(input: String): List<Double> = extractWithPositions(input).map { it.second }
+
+    /**
+     * Every number with the character index where it starts. Indexes refer to [input], except
+     * that "36 Komma 8" is shortened to "36,8" first, which only moves numbers after it closer.
+     */
+    fun extractWithPositions(input: String): List<Pair<Int, Double>> {
         // "36 Komma 8" (digits with the decimal comma spoken) → "36,8"
         val text = SPOKEN_COMMA.replace(input) { "${it.groupValues[1]},${it.groupValues[2]}" }
         val found = mutableListOf<Pair<Int, Double>>()
@@ -58,7 +64,7 @@ object GermanNumbers {
             found += words[i].range.first to value
             i = next
         }
-        return found.sortedBy { it.first }.map { it.second }
+        return found.sortedBy { it.first }
     }
 
     /** True when [value] is said in [text] (to within [tolerance]). */
