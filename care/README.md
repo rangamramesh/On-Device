@@ -25,6 +25,10 @@ microphone ──► AudioRecorder ──► SherpaSpeechEngine ──► transc
 | Validation | `core/report/VisitReportValidator.kt` | Impossible values are errors; values not found in the dictation are flagged |
 | Test set | `src/main/assets/care_eval_set_de.json` | 60 synthetic German dictations with expected reports |
 | Scoring | `core/eval/` | Report precision/recall per field, word error rate |
+| Bluetooth parsers | `core/ble/HealthGatt.kt` | Standard profiles: blood pressure 0x1810, glucose 0x1808, thermometer 0x1809, pulse oximeter 0x1822, scale 0x181D |
+| Device values in the report | `core/ble/HealthGatt.kt` (`VitalsMerger`) | A device value replaces a spoken one of the same kind; values the nurse typed are never overwritten |
+| Bluetooth on Android | `android/ble/` | Scan, pair, auto-connect while a visit is open, GATT queue, glucose "last record" request |
+| Suggested fixes | `core/report/VitalSuggestions.kt` | "37,8 not in the dictation, 37,2 was said": one-tap fix on the review screen |
 
 The system speech recognizer (`android.speech`) is not used anywhere in this module, because it
 can send audio to Google. A unit test enforces this.
@@ -59,6 +63,28 @@ adb push recordings/ /data/local/tmp/care-eval-audio/   # name.wav (16 kHz mono)
 Results go to logcat with the tag `CareEval`. Run the extraction test after every change to the
 model, `ExtractionPrompt` (bump its `VERSION`) or `VisitReportSchema`, and keep the numbers.
 
+## The app (`:care-app`)
+
+Jetpack Compose, Material 3, built from the design "Care app screens": today's visits, dictation
+(live level, connected devices), report review (validation flags, one-tap fixes, device and
+spoken values marked), models & privacy, and Bluetooth measuring devices.
+
+Build and install on a phone from a laptop:
+
+```bash
+./gradlew :care-app:installDebug
+```
+
+Then in the app: *Modelle & Datenschutz* → load Parakeet (about 640 MB, Wi-Fi). For reports, put
+Gemma 4 E2B on the phone, either through the Gemma Router sample app's download screen or with
+`adb push gemma-4-E2B-it.litertlm /data/local/tmp/` and copying it into the care app's
+`files/llm/model.litertlm` with `run-as com.ramesh.care`. Without Gemma, the dictation still becomes
+text and the nurse fills in the report by hand. Each CI run also attaches the APK
+(`app-debug-apk` artifact, `care-app-debug.apk`).
+
+Bluetooth: *Messgeräte* → Suchen, press the device's Bluetooth or start button, Koppeln. During a
+visit the app connects by itself when the device finishes a measurement.
+
 ## Known limits
 
 - The test dictations are synthetic. Replace and extend them with real (anonymised) dictations
@@ -66,4 +92,7 @@ model, `ExtractionPrompt` (bump its `VERSION`) or `VisitReportSchema`, and keep 
 - Speech accuracy needs real recordings: the audio test only runs on files you provide.
 - Gemma 4 E2B needs a recent phone with about 8 GB RAM. On smaller phones the transcript is still
   produced and the nurse fills in the report by hand.
-- Alerts on critical values, Bluetooth vitals and offline storage are Phase 2.
+- Bluetooth covers devices that implement the standard health profiles; a brand with its own
+  protocol needs a vendor adapter. Test with your pilot devices before rollout.
+- The tour is sample data and saved reports stay in memory for the session: the tour plan from
+  the care service's software, offline storage, export and alerts on critical values are Phase 2.
