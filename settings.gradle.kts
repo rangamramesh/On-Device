@@ -21,6 +21,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // sherpa-onnx (on-device speech recognition) is only published on JitPack.
+        // Limited to its group so no other dependency can be served from there.
+        maven {
+            url = uri("https://jitpack.io")
+            content { includeGroup("com.github.k2-fsa.sherpa-onnx") }
+        }
     }
 }
 
@@ -28,3 +34,4 @@ rootProject.name = "OnDeviceAI"
 include(":app")
 include(":gemma-router")
 include(":gemma-router-firebase")
+include(":care")
