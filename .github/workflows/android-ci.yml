@@ -69,18 +69,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: app-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          # Both apps in one artifact: cleanup-artifacts.yml (on main) keeps only "app-debug-apk"
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            care-app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7 # cleanup-artifacts.yml keeps only the newest 3 anyway
 
-      # The home-care app (care-app), for testing on a phone
-      - name: Upload care app APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: care-app-debug-apk
-          path: care-app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
 
       - name: Upload test results
         if: failure() # only needed to see why tests failed
