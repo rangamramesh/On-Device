@@ -70,9 +70,22 @@ flowchart LR
 Real-phone numbers live in [`results/`](results/) and render as a page from
 [`site/results/`](site/results/) ([how](docs/results-page.md)).
 
+Medium prompt, median of the submitted runs (December 2026):
+
 | Phone | Model | Backend | Decode tok/s | First token |
 | --- | --- | --- | --- | --- |
-| _coming after T22, see [docs/benchmark-devices.md](docs/benchmark-devices.md)_ | | | | |
+| Samsung Galaxy S24 FE (SM-S721B, 8 GB) | Gemma 4 E2B | GPU | 24.7 | 295 ms |
+| Samsung Galaxy S24 FE | Gemma 3 1B (int4) | CPU | 30.8 | 406 ms |
+| Samsung Galaxy S24 FE | Gemma 3 1B (int4) | GPU | 25.9 | 526 ms |
+| Samsung Galaxy S24 FE | Gemma 3n E2B (int4) | GPU | 11.9 | 838 ms |
+| Samsung Galaxy S24 FE | Gemma 3n E2B (int4) | CPU | 5.1 | 2,003 ms |
+| vivo (model 2018, Android 11, 7 GB) | Gemma 3 1B (int4) | CPU | 7.5 | 1,528 ms |
+| vivo (model 2018, Android 11, 7 GB) | Gemma 3 1B (int4) | GPU | 6.1 | 1,898 ms |
+
+**Why a router is needed:** the same Gemma 3 1B model decodes about 4× slower on the older phone, and
+there the CPU beats the GPU. On the S24 FE, Gemma 3n runs 2.3× faster on the GPU than on the CPU.
+No single model and backend choice is right for every phone. More phones: see
+[docs/benchmark-devices.md](docs/benchmark-devices.md).
 
 ## The sample app
 
