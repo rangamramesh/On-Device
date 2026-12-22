@@ -17,7 +17,6 @@ or an engine error. A privacy mode never touches the cloud.
 <!-- Demo GIF: record with docs/demo-gif.md, save as docs/demo.gif, then uncomment:
 ![Demo: on-device answer, then cloud fallback](docs/demo.gif)
 -->
-> 🎬 _Demo GIF coming soon (see [docs/demo-gif.md](docs/demo-gif.md))._
 
 ## Quickstart
 
@@ -34,7 +33,7 @@ val router = GemmaRouter(
 router.generate(Prompt("Plan a 3-day trip to Lisbon")).collect { ui.show(it.text, it.source) }
 ```
 
-Add it to your app (not published yet, see T27). For now, include the modules from a checkout:
+Add it to your app. The library isn't published to a Maven repository yet, so include the modules from a checkout:
 
 ```kotlin
 // settings.gradle.kts
