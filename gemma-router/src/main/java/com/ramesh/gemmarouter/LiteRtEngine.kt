@@ -11,6 +11,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
+import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.ramesh.gemmarouter.benchmark.GenerationStats
 import com.ramesh.gemmarouter.benchmark.GenerationTimer
@@ -31,6 +32,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * [InferenceEngine] backed by Google's LiteRT-LM runtime.
@@ -57,6 +59,10 @@ class LiteRtEngine(
 
     @Volatile
     private var lastStats: GenerationStats? = null
+
+    /** Answers being streamed right now; a structured request must not close their conversation. */
+    private val activeStreams = AtomicInteger(0)
+    private val structuredMutex = Mutex()
 
     override suspend fun load(config: InferenceConfig) {
         loadMutex.withLock { loadLocked(config) }
@@ -135,6 +141,7 @@ class LiteRtEngine(
         val timer = GenerationTimer().apply { start() }
         val session = monitor?.start()
         var usage: ResourceUsage? = null
+        activeStreams.incrementAndGet()
         try {
             activeConversation.sendMessageAsync(prompt.toContents()).collect { message ->
                 val chunk = message.contents.contents
@@ -146,6 +153,7 @@ class LiteRtEngine(
                 }
             }
         } finally {
+            activeStreams.decrementAndGet()
             usage = session?.stop()
         }
 
@@ -157,6 +165,60 @@ class LiteRtEngine(
     }
 
     override fun lastStats(): GenerationStats? = lastStats
+
+    /**
+     * Answers [prompt] with JSON that must follow [jsonSchema], using LiteRT-LM's constrained
+     * decoding (LLGuidance): every token the model picks keeps the output valid against the schema.
+     *
+     * Runs in its own short conversation with greedy sampling, so answers are repeatable. The chat
+     * conversation is closed for the duration and then started fresh (its history is lost), because
+     * the runtime may not run two conversations at once.
+     *
+     * @param maxOutputTokens Limit for the answer, or null for the engine's default.
+     * @return The raw answer text (normally one JSON object).
+     * @throws IllegalStateException if the engine is not ready or is streaming another answer.
+     */
+    suspend fun generateStructured(prompt: String, jsonSchema: String, maxOutputTokens: Int? = null): String =
+        structuredMutex.withLock {
+            withContext(ioDispatcher) {
+                val (activeEngine, activeConfig) = synchronized(lock) {
+                    check(engine != null && config != null && _state.value == EngineState.Ready) {
+                        "Engine is not ready (state=${_state.value}). Call load() first."
+                    }
+                    check(activeStreams.get() == 0) { "Engine is busy streaming another answer" }
+                    conversation?.let { c -> closeQuietly("conversation") { c.close() } }
+                    conversation = null
+                    engine!! to config!!
+                }
+                val format = ResponseFormat.json(jsonSchema)
+                try {
+                    val structured = activeEngine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = null,
+                            samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = activeConfig.sampling.seed),
+                            enableResponseFormat = true,
+                        ),
+                    )
+                    try {
+                        val reply = structured.sendMessage(
+                            Contents.of(prompt),
+                            maxOutputToken = maxOutputTokens,
+                            responseFormat = format,
+                        )
+                        reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                    } finally {
+                        closeQuietly("structured conversation") { structured.close() }
+                    }
+                } finally {
+                    synchronized(lock) {
+                        // Restore the chat conversation unless the engine was closed meanwhile
+                        if (engine === activeEngine && conversation == null) {
+                            conversation = activeEngine.createConversation(activeConfig.toConversationConfig())
+                        }
+                    }
+                }
+            }
+        }
 
     override val imagesEnabled: Boolean get() = synchronized(lock) { config?.supportsImages == true }
 

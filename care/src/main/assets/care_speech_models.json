@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "source": "Pinned commits from the Hugging Face API (Dec 2026). File sizes and SHA-256 are read from Hugging Face at the pinned revision during download and checked. Order is preference order: best first.",
+  "models": [
+    {
+      "id": "parakeet-tdt-0.6b-v3-int8",
+      "displayName": "Parakeet TDT 0.6B v3 (int8)",
+      "family": "parakeet_tdt",
+      "huggingFaceRepo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+      "revision": "2bda32ec70b097a55adaa07d9a7173915b43cc78",
+      "files": {
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.int8.onnx",
+        "joiner": "joiner.int8.onnx",
+        "tokens": "tokens.txt"
+      },
+      "approxSizeMb": 640,
+      "minRamGb": 4,
+      "languages": ["bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"],
+      "maxSegmentSeconds": 25,
+      "license": "CC-BY-4.0 (NVIDIA Parakeet TDT 0.6B v3)",
+      "licenseUrl": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+    },
+    {
+      "id": "whisper-small-int8",
+      "displayName": "Whisper small (int8)",
+      "family": "whisper",
+      "huggingFaceRepo": "csukuangfj/sherpa-onnx-whisper-small",
+      "revision": "8f3c18b358db4d1f2fc1eae49d75cd20989e4309",
+      "files": {
+        "encoder": "small-encoder.int8.onnx",
+        "decoder": "small-decoder.int8.onnx",
+        "tokens": "small-tokens.txt"
+      },
+      "approxSizeMb": 375,
+      "minRamGb": 3,
+      "languages": ["ar", "bg", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fr", "hr", "hu", "it", "nl", "pl", "pt", "ro", "ru", "sk", "sr", "sv", "tr", "uk", "vi"],
+      "maxSegmentSeconds": 28,
+      "license": "MIT (OpenAI Whisper)",
+      "licenseUrl": "https://github.com/openai/whisper/blob/main/LICENSE"
+    }
+  ]
+}

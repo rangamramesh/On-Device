@@ -1,0 +1,1890 @@
+{
+ "schemaVersion": 1,
+ "language": "de",
+ "description": "Synthetic German home-care dictations (no real patients) with the expected VisitReport. Values follow the extraction rules in ExtractionPrompt v1.",
+ "cases": [
+  {
+   "id": "de-001",
+   "transcript": "Frau Müller, Blutdruck 140 zu 90, Puls 78. Verband am rechten Unterschenkel gewechselt, Wunde sieht besser aus. Sie sagt, ihr war heute Morgen schwindelig.",
+   "tags": [
+    "digits",
+    "statement"
+   ],
+   "expected": {
+    "patient_name": "Frau Müller",
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 140,
+      "value2": 90,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 78,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "wound_care",
+      "description": "Verbandswechsel rechter Unterschenkel"
+     }
+    ],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Wunde am rechten Unterschenkel sieht besser aus"
+     }
+    ],
+    "patient_statements": [
+     "Ihr war heute Morgen schwindelig"
+    ],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-002",
+   "transcript": "Herr Schmidt. Blutzucker 186, zwölf Einheiten Insulin subkutan in den Bauch gespritzt. Hat gut gefrühstückt.",
+   "tags": [
+    "glucose",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": "Herr Schmidt",
+    "vitals": [
+     {
+      "type": "blood_glucose",
+      "value": 186,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "injection",
+      "description": "12 Einheiten Insulin subkutan, Bauch"
+     }
+    ],
+    "observations": [
+     {
+      "category": "nutrition_hydration",
+      "text": "Hat gut gefrühstückt"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-003",
+   "transcript": "Blutdruck hundertfünfunddreißig zu fünfundachtzig, Puls zweiundsiebzig, Temperatur sechsunddreißig komma acht. Morgentabletten gegeben.",
+   "tags": [
+    "number_words",
+    "decimal"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 135,
+      "value2": 85,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 72,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "temperature",
+      "value": 36.8,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Morgentabletten gegeben"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-004",
+   "transcript": "Ganzkörperwäsche im Bett durchgeführt, Haut am Steiß gerötet, Lagerung auf die linke Seite. Patientin wirkt heute müde.",
+   "tags": [
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "personal_hygiene",
+      "description": "Ganzkörperwäsche im Bett"
+     },
+     {
+      "category": "mobility",
+      "description": "Lagerung auf die linke Seite"
+     }
+    ],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Haut am Steiß gerötet"
+     },
+     {
+      "category": "general_condition",
+      "text": "Wirkt müde"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-005",
+   "transcript": "Sättigung 91 Prozent, Atemfrequenz 22. Herr Wagner ist kurzatmig beim Sprechen. Bitte Hausarzt informieren.",
+   "tags": [
+    "follow_up"
+   ],
+   "expected": {
+    "patient_name": "Herr Wagner",
+    "vitals": [
+     {
+      "type": "oxygen_saturation",
+      "value": 91,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "respiratory_rate",
+      "value": 22,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Kurzatmig beim Sprechen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Hausarzt informieren"
+    ]
+   }
+  },
+  {
+   "id": "de-006",
+   "transcript": "Kompressionsstrümpfe angezogen, beide Beine. Unterschenkel leicht geschwollen. Gewicht heute 82,5 Kilo.",
+   "tags": [
+    "decimal_comma",
+    "weight"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "weight",
+      "value": 82.5,
+      "value2": null,
+      "unit": "kg"
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "compression",
+      "description": "Kompressionsstrümpfe beidseits angezogen"
+     }
+    ],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Unterschenkel leicht geschwollen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-007",
+   "transcript": "Puls 82, nein, Korrektur, Puls 88. Blutdruck 128 zu 76. Medikamente aus dem Dosett gegeben.",
+   "tags": [
+    "self_correction"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "pulse",
+      "value": 88,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "blood_pressure",
+      "value": 128,
+      "value2": 76,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Medikamente aus dem Dosett gegeben"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-008",
+   "transcript": "Frau Yilmaz hat Schmerzen im Rücken, sechs von zehn. Bedarfsmedikation Novaminsulfon dreißig Tropfen gegeben.",
+   "tags": [
+    "pain",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": "Frau Yilmaz",
+    "vitals": [
+     {
+      "type": "pain_score",
+      "value": 6,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Novaminsulfon 30 Tropfen als Bedarfsmedikation"
+     }
+    ],
+    "observations": [
+     {
+      "category": "pain",
+      "text": "Rückenschmerzen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-009",
+   "transcript": "Blutzucker 5,8 mmol. Kein Insulin nötig laut Plan. Patient hat heute wenig getrunken, ungefähr ein halber Liter.",
+   "tags": [
+    "glucose_mmol"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_glucose",
+      "value": 5.8,
+      "value2": null,
+      "unit": "mmol/l"
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "nutrition_hydration",
+      "text": "Wenig getrunken, ungefähr ein halber Liter"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-010",
+   "transcript": "Katheter gespült, Urin klar. Beutel gewechselt. Keine Auffälligkeiten.",
+   "tags": [
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "catheter_stoma",
+      "description": "Katheter gespült und Beutel gewechselt"
+     }
+    ],
+    "observations": [
+     {
+      "category": "elimination",
+      "text": "Urin klar"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-011",
+   "transcript": "RR 160/95, Puls 96. Patientin klagt über Kopfschmerzen. Arzt wurde telefonisch informiert, soll morgen vorbeikommen.",
+   "tags": [
+    "rr_slash",
+    "follow_up"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 160,
+      "value2": 95,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 96,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "pain",
+      "text": "Kopfschmerzen"
+     }
+    ],
+    "patient_statements": [
+     "Kopfschmerzen"
+    ],
+    "follow_ups": [
+     "Arzt kommt morgen vorbei"
+    ]
+   }
+  },
+  {
+   "id": "de-012",
+   "transcript": "Temperatur 38,4, Patient fröstelt. Viel zu trinken angeboten, Tee getrunken. Bei weiterem Anstieg Hausarzt anrufen.",
+   "tags": [
+    "fever",
+    "follow_up"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "temperature",
+      "value": 38.4,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "nutrition",
+      "description": "Tee zu trinken angeboten"
+     }
+    ],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Fröstelt"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Bei weiterem Anstieg Hausarzt anrufen"
+    ]
+   }
+  },
+  {
+   "id": "de-013",
+   "transcript": "Mobilisation mit Rollator bis zur Küche und zurück, sehr unsicher auf den Beinen. Sturzgefahr erhöht.",
+   "tags": [
+    "no_vitals",
+    "fall"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "mobility",
+      "description": "Mobilisation mit Rollator bis zur Küche"
+     }
+    ],
+    "observations": [
+     {
+      "category": "fall_risk",
+      "text": "Sehr unsicher auf den Beinen, Sturzgefahr erhöht"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-014",
+   "transcript": "Herr Becker war heute verwirrt, wusste nicht welcher Tag ist. Hat die Abendtabletten verweigert. Tochter wird informiert.",
+   "tags": [
+    "no_vitals",
+    "refusal"
+   ],
+   "expected": {
+    "patient_name": "Herr Becker",
+    "vitals": [],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "mental_state",
+      "text": "Verwirrt, zeitlich nicht orientiert"
+     }
+    ],
+    "patient_statements": [
+     "Hat die Abendtabletten verweigert"
+    ],
+    "follow_ups": [
+     "Tochter informieren"
+    ]
+   }
+  },
+  {
+   "id": "de-015",
+   "transcript": "Dekubitus am Steiß Grad zwei versorgt, Hydrokolloidverband neu. Wundrand reizlos. Schmerz zwei von zehn beim Verbandswechsel.",
+   "tags": [
+    "wound",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "pain_score",
+      "value": 2,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "wound_care",
+      "description": "Dekubitus Steiß versorgt, Hydrokolloidverband erneuert"
+     }
+    ],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Wundrand reizlos"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-016",
+   "transcript": "Blutdruck einhundertzwanzig zu achtzig, Puls achtundsechzig, Sättigung siebenundneunzig Prozent.",
+   "tags": [
+    "number_words",
+    "vitals_only"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 120,
+      "value2": 80,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 68,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "oxygen_saturation",
+      "value": 97,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-017",
+   "transcript": "Insulin nach Schema: Blutzucker 243, deshalb sechs Einheiten Actrapid gespritzt.",
+   "tags": [
+    "glucose",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_glucose",
+      "value": 243,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "injection",
+      "description": "6 Einheiten Actrapid nach Schema"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-018",
+   "transcript": "Haare gewaschen, Fußpflege gemacht. Patientin war gut gelaunt und hat viel erzählt.",
+   "tags": [
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "personal_hygiene",
+      "description": "Haare gewaschen und Fußpflege"
+     }
+    ],
+    "observations": [
+     {
+      "category": "mental_state",
+      "text": "Gut gelaunt, gesprächig"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-019",
+   "transcript": "Gewicht 64 Kilo, letzte Woche 67. Isst schlecht, Mittagessen kaum angerührt. Ernährungsprotokoll weiterführen.",
+   "tags": [
+    "weight",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "weight",
+      "value": 64,
+      "value2": null,
+      "unit": "kg"
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "nutrition_hydration",
+      "text": "Isst schlecht, Mittagessen kaum angerührt"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Ernährungsprotokoll weiterführen"
+    ]
+   }
+  },
+  {
+   "id": "de-020",
+   "transcript": "Blutdruck links 145 zu 88. Augentropfen in beide Augen gegeben. Sie sagt, sie hat schlecht geschlafen.",
+   "tags": [
+    "statement"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 145,
+      "value2": 88,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Augentropfen beidseits"
+     }
+    ],
+    "observations": [
+     {
+      "category": "sleep",
+      "text": "Schlecht geschlafen"
+     }
+    ],
+    "patient_statements": [
+     "Hat schlecht geschlafen"
+    ],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-021",
+   "transcript": "Stomabeutel gewechselt, Haut um das Stoma leicht gerötet, Hautschutz aufgetragen.",
+   "tags": [
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "catheter_stoma",
+      "description": "Stomabeutel gewechselt, Hautschutz aufgetragen"
+     }
+    ],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Haut um das Stoma leicht gerötet"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-022",
+   "transcript": "Puls unregelmäßig, ungefähr 110. Patient fühlt Herzrasen. Notarzt nicht nötig laut Patient, aber Hausarzt soll heute zurückrufen.",
+   "tags": [
+    "follow_up",
+    "approx"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "pulse",
+      "value": 110,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Puls unregelmäßig"
+     }
+    ],
+    "patient_statements": [
+     "Fühlt Herzrasen"
+    ],
+    "follow_ups": [
+     "Rückruf Hausarzt heute"
+    ]
+   }
+  },
+  {
+   "id": "de-023",
+   "transcript": "Thrombosespritze in den Oberschenkel gegeben. Blutdruck 118 zu 72.",
+   "tags": [
+    "injection"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 118,
+      "value2": 72,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "injection",
+      "description": "Thrombosespritze Oberschenkel"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-024",
+   "transcript": "Frau Novak, Temperatur 36,2, Sättigung 95. Inhalation durchgeführt. Hustet weniger als gestern.",
+   "tags": [
+    "decimal_comma"
+   ],
+   "expected": {
+    "patient_name": "Frau Novak",
+    "vitals": [
+     {
+      "type": "temperature",
+      "value": 36.2,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "oxygen_saturation",
+      "value": 95,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Inhalation durchgeführt"
+     }
+    ],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Hustet weniger als gestern"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-025",
+   "transcript": "Beim Aufstehen gestürzt, liegt auf dem Boden gefunden, keine sichtbare Verletzung, kann aufstehen mit Hilfe. Sohn informiert.",
+   "tags": [
+    "no_vitals",
+    "fall"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "mobility",
+      "description": "Nach Sturz mit Hilfe aufgeholfen"
+     }
+    ],
+    "observations": [
+     {
+      "category": "fall_risk",
+      "text": "Sturz beim Aufstehen, keine sichtbare Verletzung"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Sohn informiert"
+    ]
+   }
+  },
+  {
+   "id": "de-026",
+   "transcript": "Blutzucker neunundachtzig vor dem Mittagessen. Essen angereicht, halbe Portion gegessen.",
+   "tags": [
+    "number_words",
+    "glucose"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_glucose",
+      "value": 89,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "nutrition",
+      "description": "Essen angereicht"
+     }
+    ],
+    "observations": [
+     {
+      "category": "nutrition_hydration",
+      "text": "Halbe Portion gegessen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-027",
+   "transcript": "Atemfrequenz achtzehn, Sättigung zweiundneunzig unter zwei Liter Sauerstoff. Sauerstoffgerät kontrolliert.",
+   "tags": [
+    "number_words",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "respiratory_rate",
+      "value": 18,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "oxygen_saturation",
+      "value": 92,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "other",
+      "description": "Sauerstoffgerät kontrolliert"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-028",
+   "transcript": "Verbandswechsel am Fuß, diabetisches Ulkus, Wunde nässt stark, riecht. Wundarzt soll draufschauen.",
+   "tags": [
+    "wound",
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "wound_care",
+      "description": "Verbandswechsel diabetisches Ulkus am Fuß"
+     }
+    ],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Wunde nässt stark und riecht"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Wundarzt hinzuziehen"
+    ]
+   }
+  },
+  {
+   "id": "de-029",
+   "transcript": "Blutdruck 98 zu 60, Puls 104. Patientin ist blass und schwach, hat seit gestern kaum getrunken.",
+   "tags": [
+    "low_bp"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 98,
+      "value2": 60,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 104,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Blass und schwach"
+     },
+     {
+      "category": "nutrition_hydration",
+      "text": "Seit gestern kaum getrunken"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-030",
+   "transcript": "Heute nur Medikamentengabe und kurze Kontrolle, alles unauffällig.",
+   "tags": [
+    "no_vitals",
+    "minimal"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Medikamentengabe"
+     }
+    ],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Unauffällig"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-031",
+   "transcript": "Herr Kowalski, Schmerzen in der Hüfte acht von zehn, Schmerzpflaster gewechselt. Er sagt, das alte Pflaster hat nicht mehr geholfen.",
+   "tags": [
+    "pain",
+    "statement"
+   ],
+   "expected": {
+    "patient_name": "Herr Kowalski",
+    "vitals": [
+     {
+      "type": "pain_score",
+      "value": 8,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Schmerzpflaster gewechselt"
+     }
+    ],
+    "observations": [
+     {
+      "category": "pain",
+      "text": "Hüftschmerzen"
+     }
+    ],
+    "patient_statements": [
+     "Das alte Pflaster hat nicht mehr geholfen"
+    ],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-032",
+   "transcript": "Blutdruck 132 zu 84 und Puls 70, Gewicht 91 Kilo. Duschen mit Unterstützung.",
+   "tags": [
+    "weight"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 132,
+      "value2": 84,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 70,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "weight",
+      "value": 91,
+      "value2": null,
+      "unit": "kg"
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "personal_hygiene",
+      "description": "Duschen mit Unterstützung"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-033",
+   "transcript": "Temperatur sechsunddreißig komma fünf, Patient schläft viel tagsüber, nachts unruhig.",
+   "tags": [
+    "number_words",
+    "decimal"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "temperature",
+      "value": 36.5,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "sleep",
+      "text": "Schläft viel tagsüber, nachts unruhig"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-034",
+   "transcript": "Blutzucker 7,2 mmol pro Liter, Metformin gegeben. Füße kontrolliert, keine Druckstellen.",
+   "tags": [
+    "glucose_mmol"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_glucose",
+      "value": 7.2,
+      "value2": null,
+      "unit": "mmol/l"
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Metformin gegeben"
+     },
+     {
+      "category": "other",
+      "description": "Füße kontrolliert"
+     }
+    ],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Keine Druckstellen an den Füßen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-035",
+   "transcript": "Patientin weint viel, vermisst ihren verstorbenen Mann. Gespräch geführt. Blutdruck 150 zu 92.",
+   "tags": [
+    "psychosocial"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 150,
+      "value2": 92,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "other",
+      "description": "Gespräch geführt"
+     }
+    ],
+    "observations": [
+     {
+      "category": "mental_state",
+      "text": "Weint viel, trauert um verstorbenen Mann"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-036",
+   "transcript": "Inkontinenzmaterial gewechselt, Intimpflege. Urin stark konzentriert, mehr Trinken angeboten.",
+   "tags": [
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "personal_hygiene",
+      "description": "Intimpflege und Inkontinenzmaterial gewechselt"
+     },
+     {
+      "category": "nutrition",
+      "description": "Getränke angeboten"
+     }
+    ],
+    "observations": [
+     {
+      "category": "elimination",
+      "text": "Urin stark konzentriert"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-037",
+   "transcript": "Puls 64, Blutdruck 110 zu 70, Temperatur 36,9. Keine Beschwerden.",
+   "tags": [
+    "vitals_only"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "pulse",
+      "value": 64,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "blood_pressure",
+      "value": 110,
+      "value2": 70,
+      "unit": null
+     },
+     {
+      "type": "temperature",
+      "value": 36.9,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Keine Beschwerden"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-038",
+   "transcript": "Herr Ivanov hat seit drei Tagen keinen Stuhlgang. Abführmittel nach Plan gegeben. Bauch weich.",
+   "tags": [
+    "no_vitals",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": "Herr Ivanov",
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Abführmittel nach Plan"
+     }
+    ],
+    "observations": [
+     {
+      "category": "elimination",
+      "text": "Seit drei Tagen kein Stuhlgang"
+     },
+     {
+      "category": "general_condition",
+      "text": "Bauch weich"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-039",
+   "transcript": "Sättigung achtundachtzig Prozent, Lippen leicht bläulich. Sofort Hausarzt angerufen, Rückruf ausstehend.",
+   "tags": [
+    "number_words",
+    "follow_up"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "oxygen_saturation",
+      "value": 88,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Lippen leicht bläulich"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Rückruf Hausarzt ausstehend"
+    ]
+   }
+  },
+  {
+   "id": "de-040",
+   "transcript": "Kompressionsverband rechts neu gewickelt. Gewicht dreiundsiebzig Kilo.",
+   "tags": [
+    "number_words",
+    "weight"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "weight",
+      "value": 73,
+      "value2": null,
+      "unit": "kg"
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "compression",
+      "description": "Kompressionsverband rechts neu gewickelt"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-041",
+   "transcript": "Blutdruck einhundertsiebzig zu hundert, Kopfschmerzen, Bedarfsmedikation laut Arzt gegeben. Nach einer halben Stunde nachmessen.",
+   "tags": [
+    "number_words",
+    "follow_up"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 170,
+      "value2": 100,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Bedarfsmedikation laut Arzt"
+     }
+    ],
+    "observations": [
+     {
+      "category": "pain",
+      "text": "Kopfschmerzen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Nach 30 Minuten nachmessen"
+    ]
+   }
+  },
+  {
+   "id": "de-042",
+   "transcript": "Hilfe beim Anziehen, Frühstück vorbereitet. Patient selbstständig gegessen.",
+   "tags": [
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "personal_hygiene",
+      "description": "Hilfe beim Anziehen"
+     },
+     {
+      "category": "nutrition",
+      "description": "Frühstück vorbereitet"
+     }
+    ],
+    "observations": [
+     {
+      "category": "nutrition_hydration",
+      "text": "Selbstständig gegessen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-043",
+   "transcript": "Puls 76. Blutdruck nicht gemessen, Gerät defekt. Neues Gerät besorgen.",
+   "tags": [
+    "missing_bp"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "pulse",
+      "value": 76,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": [
+     "Neues Blutdruckgerät besorgen"
+    ]
+   }
+  },
+  {
+   "id": "de-044",
+   "transcript": "Wundversorgung am Ellenbogen, Hautriss nach Stoß, Steristrips angelegt. Patientin sagt, sie ist gegen den Türrahmen gelaufen.",
+   "tags": [
+    "no_vitals",
+    "statement"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "wound_care",
+      "description": "Hautriss am Ellenbogen mit Steristrips versorgt"
+     }
+    ],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Hautriss am Ellenbogen"
+     }
+    ],
+    "patient_statements": [
+     "Ist gegen den Türrahmen gelaufen"
+    ],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-045",
+   "transcript": "Blutzucker 312, Patient sehr durstig. Korrekturinsulin acht Einheiten. Hausarzt informiert.",
+   "tags": [
+    "glucose",
+    "high"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_glucose",
+      "value": 312,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "injection",
+      "description": "8 Einheiten Korrekturinsulin"
+     }
+    ],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Sehr durstig"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Hausarzt informiert"
+    ]
+   }
+  },
+  {
+   "id": "de-046",
+   "transcript": "Temperatur 37,8, leicht erhöht. Atemfrequenz 20. Fenster gekippt, leichte Decke.",
+   "tags": [
+    "decimal_comma"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "temperature",
+      "value": 37.8,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "respiratory_rate",
+      "value": 20,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "other",
+      "description": "Raum gelüftet, leichte Decke"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-047",
+   "transcript": "Frau Weber ist sehr ängstlich, will nicht allein sein. Blutdruck 138 zu 82, Puls 90.",
+   "tags": [
+    "psychosocial"
+   ],
+   "expected": {
+    "patient_name": "Frau Weber",
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 138,
+      "value2": 82,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 90,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "mental_state",
+      "text": "Sehr ängstlich, will nicht allein sein"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-048",
+   "transcript": "Transfer vom Bett in den Rollstuhl mit zwei Personen. Rücken schmerzt, vier von zehn.",
+   "tags": [
+    "pain",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "pain_score",
+      "value": 4,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "mobility",
+      "description": "Transfer Bett in Rollstuhl mit zwei Personen"
+     }
+    ],
+    "observations": [
+     {
+      "category": "pain",
+      "text": "Rückenschmerzen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-049",
+   "transcript": "Hundertzweiundvierzig zu sechsundachtzig der Blutdruck, Puls neunundsiebzig.",
+   "tags": [
+    "number_words",
+    "word_order"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 142,
+      "value2": 86,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 79,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-050",
+   "transcript": "Augen eingetropft, Ohren kontrolliert, Hörgerät Batterie gewechselt.",
+   "tags": [
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "medication",
+      "description": "Augen eingetropft"
+     },
+     {
+      "category": "other",
+      "description": "Hörgerätebatterie gewechselt"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-051",
+   "transcript": "Herr Fischer, 84 Jahre, Blutdruck 126 zu 78. Er sagt, er möchte morgen später kommen, erst um zehn.",
+   "tags": [
+    "distractor_number",
+    "statement"
+   ],
+   "expected": {
+    "patient_name": "Herr Fischer",
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 126,
+      "value2": 78,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [],
+    "patient_statements": [
+     "Möchte, dass der Besuch morgen erst um zehn ist"
+    ],
+    "follow_ups": [
+     "Besuch morgen auf 10 Uhr verschieben"
+    ]
+   }
+  },
+  {
+   "id": "de-052",
+   "transcript": "Sättigung 96, Puls 84, Temperatur 36,6. Lungengeräusche nicht beurteilt. Inhalationsgerät gereinigt.",
+   "tags": [
+    "vitals_only"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "oxygen_saturation",
+      "value": 96,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "pulse",
+      "value": 84,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "temperature",
+      "value": 36.6,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "other",
+      "description": "Inhalationsgerät gereinigt"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-053",
+   "transcript": "Patientin hat sich übergeben nach dem Frühstück, Bettwäsche gewechselt. Temperatur siebenunddreißig komma zwei.",
+   "tags": [
+    "number_words",
+    "decimal"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "temperature",
+      "value": 37.2,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "personal_hygiene",
+      "description": "Bettwäsche gewechselt"
+     }
+    ],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Erbrochen nach dem Frühstück"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-054",
+   "transcript": "BZ 132, Insulin Lantus 20 Einheiten am Abend gegeben.",
+   "tags": [
+    "abbreviation",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_glucose",
+      "value": 132,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [
+     {
+      "category": "injection",
+      "description": "Lantus 20 Einheiten abends"
+     }
+    ],
+    "observations": [],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-055",
+   "transcript": "Unterschenkel links stark geschwollen und warm, Patient hat Schmerzen fünf von zehn. Arzt heute noch informieren, Verdacht nicht selbst beurteilen.",
+   "tags": [
+    "pain",
+    "follow_up"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "pain_score",
+      "value": 5,
+      "value2": null,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "skin",
+      "text": "Linker Unterschenkel stark geschwollen und warm"
+     },
+     {
+      "category": "pain",
+      "text": "Schmerzen im Unterschenkel"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Arzt heute informieren"
+    ]
+   }
+  },
+  {
+   "id": "de-056",
+   "transcript": "Alles wie immer, Patient zufrieden, keine Besonderheiten.",
+   "tags": [
+    "minimal",
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Zufrieden, keine Besonderheiten"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-057",
+   "transcript": "Blutdruck 155 zu 90 im Sitzen, im Stehen 130 zu 80, Patient schwindelig beim Aufstehen.",
+   "tags": [
+    "two_readings"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "blood_pressure",
+      "value": 155,
+      "value2": 90,
+      "unit": null
+     },
+     {
+      "type": "blood_pressure",
+      "value": 130,
+      "value2": 80,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "fall_risk",
+      "text": "Schwindel beim Aufstehen"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-058",
+   "transcript": "Mundpflege durchgeführt, Zahnprothese gereinigt. Mundschleimhaut trocken.",
+   "tags": [
+    "no_vitals"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [],
+    "care_tasks": [
+     {
+      "category": "personal_hygiene",
+      "description": "Mundpflege und Zahnprothese gereinigt"
+     }
+    ],
+    "observations": [
+     {
+      "category": "nutrition_hydration",
+      "text": "Mundschleimhaut trocken"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-059",
+   "transcript": "Gewicht achtundfünfzig komma vier Kilo. Trinkmenge heute eins komma zwei Liter laut Protokoll.",
+   "tags": [
+    "number_words",
+    "decimal",
+    "distractor_number"
+   ],
+   "expected": {
+    "patient_name": null,
+    "vitals": [
+     {
+      "type": "weight",
+      "value": 58.4,
+      "value2": null,
+      "unit": "kg"
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "nutrition_hydration",
+      "text": "Trinkmenge 1,2 Liter"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": []
+   }
+  },
+  {
+   "id": "de-060",
+   "transcript": "Herr Petrović, Puls 58, Blutdruck 105 zu 65. Betablocker heute nicht gegeben, Rücksprache mit Hausarzt.",
+   "tags": [
+    "follow_up"
+   ],
+   "expected": {
+    "patient_name": "Herr Petrović",
+    "vitals": [
+     {
+      "type": "pulse",
+      "value": 58,
+      "value2": null,
+      "unit": null
+     },
+     {
+      "type": "blood_pressure",
+      "value": 105,
+      "value2": 65,
+      "unit": null
+     }
+    ],
+    "care_tasks": [],
+    "observations": [
+     {
+      "category": "general_condition",
+      "text": "Betablocker wegen niedrigem Puls pausiert"
+     }
+    ],
+    "patient_statements": [],
+    "follow_ups": [
+     "Rücksprache mit Hausarzt"
+    ]
+   }
+  }
+ ]
+}
