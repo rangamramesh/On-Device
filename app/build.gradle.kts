@@ -63,6 +63,8 @@ dependencies {
     implementation(project(":gemma-router-firebase")) // optional cloud fallback (T18)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.crashlytics.ndk) // crashes in the native AI engine (LiteRT-LM)
+    implementation(libs.firebase.analytics)       // usage statistics, off until the user agrees
     debugImplementation(libs.firebase.appcheck)
     debugImplementation(libs.firebase.appcheck.debug) // App Check debug tokens for local testing
 

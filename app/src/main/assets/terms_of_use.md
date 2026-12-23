@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last updated: 16 December 2026
+Last updated: 17 December 2026
 
 These terms apply to the Gemma Router app ("the app"). By using the app you agree to them. If you don't agree, please don't use the app.
 
@@ -30,7 +30,9 @@ To download some models you need a Hugging Face account and token. The token is 
 - On-device answers never leave the phone.
 - Cloud answers send your question (and image, if any) to Google to generate the answer.
 - Benchmark speed results are shared only if you agree. They contain the phone model, chip, Android version, RAM, the month and the speeds: no chats, no account or device identifiers. You can stop sharing at any time on the Benchmark screen.
-- The app may measure the model's speed in the background when the phone is idle. You can turn this off on the Benchmark screen.
+- The app measures each downloaded model's speed in the background, on the phone. You can turn this off in Privacy.
+- Crash reports: if the app crashes or Android closes it (for example because memory ran out), a report is sent to the developer through Google Firebase Crashlytics. It contains the phone model, Android version, which AI model and backend were in use, memory and the technical error, plus an installation ID. It never contains your chats. You can turn crash reports off in Privacy.
+- Usage statistics: only if you turn them on (welcome screen or Privacy), anonymous counts of how the app is used, such as models downloaded, load times and whether answers came from the phone or the cloud, are sent through Google Analytics for Firebase. Never chats or images; advertising features are off. You can turn them off at any time.
 
 ## Availability and changes
 

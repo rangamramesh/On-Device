@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
 private const val EXPANDED_WIDTH_DP = 840
 
 @Composable
-fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}, onOpenModels: () -> Unit = {}, onOpenTerms: () -> Unit = {}) {
+fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}, onOpenModels: () -> Unit = {}, onOpenTerms: () -> Unit = {}, onOpenPrivacy: () -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -103,6 +103,7 @@ fun HomeScreen(viewModel: AiViewModel, onOpenBenchmark: () -> Unit = {}, onOpenM
             onOpenBenchmark = { close(); onOpenBenchmark() },
             onOpenModels = { close(); onOpenModels() },
             onOpenTerms = { close(); onOpenTerms() },
+            onOpenPrivacy = { close(); onOpenPrivacy() },
             onRoutingPolicy = viewModel::setRoutingPolicy,
             onHistoryClick = close,
         )
@@ -294,6 +295,7 @@ private fun DrawerContent(
     onOpenBenchmark: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onRoutingPolicy: (RoutingPolicy) -> Unit,
     onHistoryClick: () -> Unit,
 ) {
@@ -318,6 +320,7 @@ private fun DrawerContent(
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
         NavigationDrawerItem(label = { Text("Benchmark") }, icon = { Icon(AppIcons.Bolt, null) }, selected = false, onClick = onOpenBenchmark)
         NavigationDrawerItem(label = { Text("Models") }, icon = { Icon(AppIcons.Download, null) }, selected = false, onClick = onOpenModels)
+        NavigationDrawerItem(label = { Text("Privacy") }, icon = { Icon(AppIcons.Lock, null) }, selected = false, onClick = onOpenPrivacy)
         NavigationDrawerItem(label = { Text("Terms of Use") }, icon = { Icon(AppIcons.Info, null) }, selected = false, onClick = onOpenTerms)
     }
 }

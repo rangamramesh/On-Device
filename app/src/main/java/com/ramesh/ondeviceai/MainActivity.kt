@@ -17,18 +17,17 @@ import com.ramesh.ondeviceai.benchmark.ModelsScreen
 import com.ramesh.ondeviceai.ui.AiViewModel
 import com.ramesh.ondeviceai.ui.screens.HomeScreen
 import com.ramesh.ondeviceai.ui.screens.TermsScreen
+import com.ramesh.ondeviceai.ui.screens.PrivacyScreen
 import com.ramesh.ondeviceai.ui.screens.WelcomeScreen
 import com.ramesh.ondeviceai.ui.theme.GemmaTheme
 
 /** Top-level destinations. */
-enum class Destination { Welcome, Chat, Benchmark, Models, Terms }
+enum class Destination { Welcome, Chat, Benchmark, Models, Terms, Privacy }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // A model load or benchmark that was still running when the app died crashed it: remember that
-        com.ramesh.ondeviceai.data.LoadGuard.forDevice(this).recordCrashIfAny()
         BackgroundBenchmarks.apply(this) // background benchmarks, on unless turned off in Benchmark
         val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         val start = if (prefs.getBoolean(KEY_ONBOARDED, false)) Destination.Chat else Destination.Welcome
@@ -51,10 +50,15 @@ class MainActivity : ComponentActivity() {
                         onOpenBenchmark = { leaveChat(Destination.Benchmark) },
                         onOpenModels = { leaveChat(Destination.Models) },
                         onOpenTerms = { termsReturn = Destination.Chat; destination = Destination.Terms },
+                        onOpenPrivacy = { destination = Destination.Privacy },
                     )
                     Destination.Benchmark -> BenchmarkScreen(onBack = { destination = Destination.Chat })
                     Destination.Models -> ModelsScreen(onBack = { destination = Destination.Chat })
                     Destination.Terms -> TermsScreen(onBack = { destination = termsReturn })
+                    Destination.Privacy -> PrivacyScreen(
+                        onBack = { destination = Destination.Chat },
+                        onTerms = { termsReturn = Destination.Privacy; destination = Destination.Terms },
+                    )
                 }
             }
         }

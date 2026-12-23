@@ -228,6 +228,7 @@ fun ModelsSection() {
                     scope.launch {
                         withContext(Dispatchers.IO) {
                             ModelDownloads.delete(context, spec)
+                            com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.MODEL_DELETED, "model" to spec.id)
                             com.ramesh.ondeviceai.data.LoadGuard.forDevice(context).forget(ModelDownloads.file(context, spec).path)
                         }
                         inUse = runCatching { ModelFiles.resolve(context).name }.getOrDefault("")

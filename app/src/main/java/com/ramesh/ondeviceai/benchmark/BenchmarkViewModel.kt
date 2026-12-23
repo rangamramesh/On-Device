@@ -115,6 +115,7 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
             }
             val guard = com.ramesh.ondeviceai.data.LoadGuard.forDevice(app)
             EngineGuard.benchmarkRunning.set(true)
+            com.ramesh.ondeviceai.telemetry.Telemetry.modelContext(app, model.path, backend.name, "manual_benchmark")
             guard.begin(model.path, backend) // if the app dies during the run, the next start knows why
             try {
                 val config = InferenceConfig(
@@ -125,6 +126,7 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
                 )
                 val results = BenchmarkRunner.forDevice(app).run(config)
                 com.ramesh.ondeviceai.data.BackendCheck.recordCpuMemory(app, model.path, results)
+                com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.BENCHMARK_DONE, "model" to model.path, "backend" to backend.name, "trigger" to "manual", "decode_tps" to (results.maxOfOrNull { it.decodeTokensPerSecond } ?: 0.0))
                 val file = save(results, backend)
                 _uiState.update {
                     it.copy(isRunning = false, status = "Done.", results = results, savedFile = file.absolutePath, share = ShareStatus.Idle)
@@ -169,6 +171,7 @@ class BenchmarkViewModel(application: Application) : AndroidViewModel(applicatio
     fun setAlwaysShare(on: Boolean) {
         consent.isOptedIn = on
         _uiState.update { it.copy(alwaysShare = on) }
+        com.ramesh.ondeviceai.telemetry.Telemetry.event(com.ramesh.ondeviceai.telemetry.Events.SHARE_CHOICE, "choice" to if (on) "always" else "off")
         val app = getApplication<Application>()
         com.ramesh.ondeviceai.background.BackgroundStore(app).consentAsked = true
         if (on) BackgroundBenchmarks.enqueueSync(app) // send background results that were waiting
